@@ -1,0 +1,249 @@
+//! Pont vers un modèle de langage, local ou distant.
+//!
+//! **Pourquoi la requête part de Rust et non du navigateur** — la clé et tous
+//! les réglages vivent bien dans le frontend (panneau Assistant, `localStorage`),
+//! mais l'appel HTTP lui-même est relayé ici pour trois raisons concrètes :
+//!
+//! - Ollama ne renvoie aucun en-tête CORS pour l'origine `tauri://localhost` :
+//!   un `fetch` depuis la webview échoue tant qu'on n'a pas bricolé la variable
+//!   `OLLAMA_ORIGINS` de l'utilisateur. Depuis Rust, ça marche du premier coup.
+//! - La CSP de l'application reste stricte (`connect-src` limité à l'IPC) au
+//!   lieu de devoir autoriser `https:` en grand.
+//! - Les erreurs réseau deviennent des messages lisibles plutôt que des
+//!   « Failed to fetch » opaques.
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+/// Requête telle que la construit le frontend.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiRequest {
+    /// `ollama` | `anthropic` | `openai`
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    #[serde(default)]
+    pub api_key: String,
+    pub system: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        // Un modèle local sur CPU peut mettre une minute à répondre.
+        .timeout(Duration::from_secs(180))
+        .connect_timeout(Duration::from_secs(8))
+        .build()
+        .map_err(|e| format!("Client HTTP indisponible : {e}"))
+}
+
+fn trim_url(url: &str) -> &str {
+    url.trim().trim_end_matches('/')
+}
+
+/// Traduit les échecs réseau en conseils utilisables.
+fn net_error(provider: &str, base: &str, e: reqwest::Error) -> String {
+    if e.is_connect() || e.is_timeout() {
+        if provider == "ollama" {
+            return format!(
+                "Impossible de joindre Ollama sur {base}. Vérifiez qu'il tourne (« ollama serve ») et que le modèle est téléchargé (« ollama pull <modèle> »)."
+            );
+        }
+        return format!("Impossible de joindre {base} — connexion refusée ou expirée.");
+    }
+    format!("Erreur réseau : {e}")
+}
+
+/// Transforme une réponse HTTP en erreur parlante.
+async fn check_status(provider: &str, res: reqwest::Response) -> Result<Value, String> {
+    let status = res.status();
+    let body = res.text().await.unwrap_or_default();
+    if status.is_success() {
+        return serde_json::from_str(&body)
+            .map_err(|e| format!("Réponse illisible du fournisseur : {e}"));
+    }
+    // Les API renvoient en général {"error": {"message": "..."}} ou {"error": "..."}.
+    let detail = serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v.pointer("/error/message")
+                .or_else(|| v.pointer("/error"))
+                .or_else(|| v.pointer("/message"))
+                .and_then(|m| m.as_str().map(str::to_owned))
+        })
+        .unwrap_or_else(|| body.chars().take(300).collect());
+
+    Err(match status.as_u16() {
+        401 | 403 => format!("Clé API refusée ({status}). {detail}"),
+        404 => format!(
+            "Modèle ou point d'entrée introuvable ({status}). Vérifiez le nom du modèle. {detail}"
+        ),
+        429 => format!("Quota atteint chez {provider} ({status}). {detail}"),
+        _ => format!("{provider} a répondu {status} : {detail}"),
+    })
+}
+
+/// Envoie la question et renvoie le texte brut de la réponse.
+pub async fn ask(req: AiRequest) -> Result<String, String> {
+    let base = trim_url(&req.base_url).to_string();
+    let max_tokens = req.max_tokens.unwrap_or(700);
+    let http = client()?;
+
+    let (url, body, headers): (String, Value, Vec<(&str, String)>) = match req.provider.as_str() {
+        "ollama" => (
+            format!("{base}/api/chat"),
+            json!({
+                "model": req.model,
+                "stream": false,
+                "options": { "temperature": 0.2, "num_predict": max_tokens },
+                "messages": [
+                    { "role": "system", "content": req.system },
+                    { "role": "user", "content": req.prompt }
+                ]
+            }),
+            vec![],
+        ),
+        "anthropic" => (
+            format!("{base}/v1/messages"),
+            json!({
+                "model": req.model,
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+                "system": req.system,
+                "messages": [{ "role": "user", "content": req.prompt }]
+            }),
+            vec![
+                ("x-api-key", req.api_key.clone()),
+                ("anthropic-version", "2023-06-01".into()),
+            ],
+        ),
+        "openai" => (
+            format!("{base}/v1/chat/completions"),
+            json!({
+                "model": req.model,
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+                "messages": [
+                    { "role": "system", "content": req.system },
+                    { "role": "user", "content": req.prompt }
+                ]
+            }),
+            vec![("authorization", format!("Bearer {}", req.api_key))],
+        ),
+        other => return Err(format!("Fournisseur inconnu : {other}")),
+    };
+
+    if req.provider != "ollama" && req.api_key.trim().is_empty() {
+        return Err("Aucune clé API renseignée pour ce fournisseur.".into());
+    }
+
+    let mut call = http.post(&url).json(&body);
+    for (k, v) in headers {
+        call = call.header(k, v);
+    }
+    let res = call
+        .send()
+        .await
+        .map_err(|e| net_error(&req.provider, &base, e))?;
+    let value = check_status(&req.provider, res).await?;
+
+    // Chaque fournisseur range le texte à un endroit différent.
+    let text = value
+        .pointer("/message/content") // ollama
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| {
+            value
+                .pointer("/content/0/text") // anthropic
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .or_else(|| {
+            value
+                .pointer("/choices/0/message/content") // openai
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| "Réponse du modèle vide ou dans un format inattendu.".to_string())?;
+
+    Ok(text)
+}
+
+/// Liste les modèles disponibles — sert à peupler le sélecteur des réglages.
+pub async fn list_models(
+    provider: String,
+    base_url: String,
+    api_key: String,
+) -> Result<Vec<String>, String> {
+    let base = trim_url(&base_url).to_string();
+    let http = client()?;
+
+    match provider.as_str() {
+        "ollama" => {
+            let res = http
+                .get(format!("{base}/api/tags"))
+                .send()
+                .await
+                .map_err(|e| net_error("ollama", &base, e))?;
+            let value = check_status("ollama", res).await?;
+            let mut models: Vec<String> = value["models"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m["name"].as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            models.sort();
+            if models.is_empty() {
+                return Err(
+                    "Ollama répond mais n'a aucun modèle installé. Lancez par exemple « ollama pull llama3.2 »."
+                        .into(),
+                );
+            }
+            Ok(models)
+        }
+        "openai" => {
+            let res = http
+                .get(format!("{base}/v1/models"))
+                .header("authorization", format!("Bearer {api_key}"))
+                .send()
+                .await
+                .map_err(|e| net_error("openai", &base, e))?;
+            let value = check_status("openai", res).await?;
+            let mut models: Vec<String> = value["data"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m["id"].as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            models.sort();
+            Ok(models)
+        }
+        "anthropic" => {
+            let res = http
+                .get(format!("{base}/v1/models?limit=50"))
+                .header("x-api-key", api_key)
+                .header("anthropic-version", "2023-06-01")
+                .send()
+                .await
+                .map_err(|e| net_error("anthropic", &base, e))?;
+            let value = check_status("anthropic", res).await?;
+            Ok(value["data"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m["id"].as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default())
+        }
+        other => Err(format!("Fournisseur inconnu : {other}")),
+    }
+}

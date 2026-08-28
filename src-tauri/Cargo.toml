@@ -1,0 +1,39 @@
+[package]
+name = "spacesniffer-rs"
+version = "0.1.0"
+description = "Analyseur d'espace disque avec treemap interactive"
+authors = ["you"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "spacesniffer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jwalk = "0.8"
+sysinfo = "0.33"
+trash = "5"
+# Relais des appels au modèle : évite les blocages CORS d'Ollama et garde la
+# CSP de l'application stricte (voir src/ai.rs).
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "rustls-tls",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+# Le scan reste rapide même en debug (`tauri dev`).
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SpaceSniffer RS</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- ─────────────────────────── Barre d'outils ─────────────────────────── -->
+      <header class="topbar">
+        <div class="brand" id="brand">
+          <span class="brand-text">Space<b>Sniffer</b><i>RS</i></span>
+        </div>
+
+        <div class="path-field">
+          <input
+            id="path-input"
+            type="text"
+            autofocus
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="C:\ — chemin du dossier à analyser"
+            aria-label="Chemin à analyser"
+          />
+          <button id="btn-scan" class="btn primary" data-icon="search">Analyser</button>
+          <button id="btn-cancel" class="btn ghost" data-icon="stop" hidden>Arrêter</button>
+        </div>
+
+        <div class="search-field">
+          <span class="search-ic" data-icon="search"></span>
+          <input
+            id="search-input"
+            type="search"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Rechercher un fichier…"
+            aria-label="Rechercher"
+            disabled
+          />
+        </div>
+
+        <button id="btn-settings" class="btn icon" data-icon="settings" data-icon-size="17"
+                title="Réglages de l'assistant"></button>
+      </header>
+
+      <!-- ───────────────────────────── Fil d'Ariane ──────────────────────────── -->
+      <nav class="crumbbar">
+        <button id="btn-up" class="btn icon" data-icon="up" title="Remonter d'un niveau (Retour arrière)" disabled></button>
+        <button id="btn-home" class="btn icon" data-icon="home" title="Revenir à la racine du scan" disabled></button>
+        <ol id="crumbs" class="crumbs"></ol>
+        <div class="spacer"></div>
+        <label class="toggle" title="Masquer les fichiers, ne montrer que les dossiers">
+          <input type="checkbox" id="opt-dirs-only" />
+          <span>Dossiers seuls</span>
+        </label>
+        <label class="toggle" title="Profondeur d'imbrication affichée">
+          <span>Niveaux</span>
+          <select id="opt-depth">
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+      </nav>
+
+      <!-- ────────────────────────────── Corps ────────────────────────────────── -->
+      <main class="body">
+        <section class="stage">
+          <svg id="treemap" role="img" aria-label="Carte proportionnelle de l'espace disque"></svg>
+
+          <!-- Écran d'accueil -->
+          <div id="welcome" class="overlay">
+            <div class="welcome-card">
+              <svg class="hero" viewBox="0 0 320 132" aria-hidden="true">
+                <defs>
+                  <linearGradient id="hero-sweep" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#4c8dff" stop-opacity=".35" />
+                    <stop offset="100%" stop-color="#4c8dff" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <!-- Le disque, vu comme une pile de plateaux -->
+                <g class="hero-disk">
+                  <ellipse cx="52" cy="104" rx="42" ry="13" fill="#161d29" />
+                  <rect x="10" y="46" width="84" height="58" fill="#161d29" />
+                  <ellipse cx="52" cy="46" rx="42" ry="13" fill="#1e2836" />
+                  <ellipse cx="52" cy="46" rx="26" ry="8" fill="#0d121b" />
+                  <path d="M10 76a42 13 0 0 0 84 0" fill="none" stroke="#2a3648" stroke-width="1.2" />
+                  <ellipse cx="52" cy="46" rx="42" ry="13" fill="url(#hero-sweep)" />
+                </g>
+                <!-- La treemap qui en sort -->
+                <g class="hero-map">
+                  <rect x="126" y="20" width="82" height="52" rx="3" fill="var(--c-neutral)" />
+                  <rect x="212" y="20" width="46" height="30" rx="3" fill="var(--c-danger)" />
+                  <rect x="262" y="20" width="46" height="30" rx="3" fill="var(--c-caution)" />
+                  <rect x="212" y="54" width="96" height="18" rx="3" fill="var(--c-neutral)" opacity=".72" />
+                  <rect x="126" y="76" width="52" height="36" rx="3" fill="var(--c-safe)" />
+                  <rect x="182" y="76" width="76" height="36" rx="3" fill="var(--c-neutral)" opacity=".55" />
+                  <rect x="262" y="76" width="46" height="36" rx="3" fill="var(--c-safe)" opacity=".7" />
+                </g>
+                <path class="hero-link" d="M98 62c14-6 16 6 26 4" fill="none"
+                      stroke="var(--muted-2)" stroke-width="1.4" stroke-dasharray="3 4" />
+              </svg>
+
+              <h1>Où est passé votre espace disque ?</h1>
+              <p class="lead">
+                Choisissez un volume : chaque fichier devient un rectangle proportionnel à sa
+                taille, coloré selon le risque qu'il y a à le supprimer.
+              </p>
+              <div id="drives" class="drives"></div>
+              <div id="quick" class="quick"></div>
+            </div>
+          </div>
+
+          <!-- Écran de scan -->
+          <div id="scanning" class="overlay" hidden>
+            <div class="scan-card">
+              <svg class="radar" viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient id="radar-sweep" x1="0.5" y1="0.5" x2="1" y2="0.5">
+                    <stop offset="0%" stop-color="var(--accent)" stop-opacity=".55" />
+                    <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <circle cx="60" cy="60" r="52" fill="none" stroke="#22304a" stroke-width="1" />
+                <circle cx="60" cy="60" r="35" fill="none" stroke="#1d2839" stroke-width="1" />
+                <circle cx="60" cy="60" r="18" fill="none" stroke="#1d2839" stroke-width="1" />
+                <path d="M60 60 L112 60 A52 52 0 0 0 78 11 Z" fill="url(#radar-sweep)" class="radar-sweep" />
+                <circle cx="60" cy="60" r="3" fill="var(--accent)" />
+                <circle class="radar-ping" cx="60" cy="60" r="8" fill="none"
+                        stroke="var(--accent)" stroke-width="1.5" />
+              </svg>
+              <h2>Analyse en cours…</h2>
+              <div class="scan-stats">
+                <div><b id="sc-files">0</b><span>fichiers</span></div>
+                <div><b id="sc-dirs">0</b><span>dossiers</span></div>
+                <div><b id="sc-bytes">0 o</b><span>cumulés</span></div>
+              </div>
+              <p id="sc-current" class="scan-path">&nbsp;</p>
+              <button id="btn-cancel-2" class="btn ghost">Arrêter l'analyse</button>
+            </div>
+          </div>
+
+          <div id="error" class="overlay" hidden>
+            <div class="scan-card">
+              <h2>Analyse impossible</h2>
+              <p id="error-msg" class="scan-path"></p>
+              <button id="btn-error-ok" class="btn primary">Retour</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ───────────────────────────── Panneau ─────────────────────────────── -->
+        <aside class="sidebar">
+          <section class="panel" id="details-panel">
+            <h3>Détails</h3>
+            <div id="details" class="details empty">
+              Survolez ou cliquez un rectangle pour voir les informations du fichier.
+            </div>
+            <div id="details-actions" class="actions" hidden>
+              <button class="btn small" data-act="open" data-icon="external">Ouvrir</button>
+              <button class="btn small" data-act="reveal" data-icon="folder">Explorateur</button>
+              <button class="btn small danger" data-act="trash" data-icon="trash">Corbeille</button>
+            </div>
+          </section>
+
+          <!-- Assistant -->
+          <section class="panel" id="assistant-panel">
+            <h3>
+              <span data-icon="sparkles" data-icon-size="13"></span>
+              Assistant
+              <button id="btn-ai-settings" class="linkish">réglages</button>
+            </h3>
+            <div id="ai-empty" class="ai-empty">
+              Sélectionnez un élément, puis demandez si vous pouvez le supprimer.
+            </div>
+            <div id="ai-prompts" class="ai-prompts" hidden></div>
+            <div id="ai-result" class="ai-result" hidden></div>
+            <form id="ai-form" class="ai-form" hidden>
+              <input
+                id="ai-question"
+                type="text"
+                autocomplete="off"
+                placeholder="Poser une autre question…"
+                aria-label="Question à l'assistant"
+              />
+              <button class="btn icon" type="submit" data-icon="send" title="Envoyer"></button>
+            </form>
+          </section>
+
+          <section class="panel">
+            <h3>Code couleur</h3>
+            <ul class="legend" id="legend"></ul>
+          </section>
+
+          <section class="panel" id="list-panel">
+            <h3 id="list-title">Plus gros fichiers</h3>
+            <ul id="list" class="hitlist"></ul>
+          </section>
+        </aside>
+      </main>
+
+      <!-- ─────────────────────────── Barre de statut ─────────────────────────── -->
+      <footer class="statusbar">
+        <span id="st-root">Aucun scan</span>
+        <span class="dot"></span>
+        <span id="st-size">—</span>
+        <span class="dot"></span>
+        <span id="st-count">—</span>
+        <div class="spacer"></div>
+        <div id="st-disk" class="diskgauge" hidden>
+          <div class="bar"><i id="st-disk-fill"></i></div>
+          <span id="st-disk-label"></span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- ───────────────────────────── Réglages ──────────────────────────────── -->
+    <div id="settings" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-label="Réglages de l'assistant">
+        <header class="modal-head">
+          <h2><span data-icon="brain" data-icon-size="18"></span> Assistant IA</h2>
+          <button id="settings-close" class="btn icon ghost" data-icon="close" title="Fermer"></button>
+        </header>
+
+        <p class="modal-lead">
+          L'assistant reçoit la fiche technique de l'élément sélectionné — chemin, taille,
+          contenu réel, verdict du moteur de règles — et répond en français.
+        </p>
+
+        <div class="providers" id="providers"></div>
+
+        <div class="field">
+          <label for="set-url">Adresse du service</label>
+          <input id="set-url" type="text" spellcheck="false" autocomplete="off" />
+          <small id="set-note"></small>
+        </div>
+
+        <div class="field">
+          <label for="set-model">Modèle</label>
+          <div class="row">
+            <input id="set-model" type="text" spellcheck="false" autocomplete="off" list="model-list" />
+            <datalist id="model-list"></datalist>
+            <button id="btn-fetch-models" class="btn small" type="button" data-icon="refresh">
+              Détecter
+            </button>
+          </div>
+          <small id="set-model-note"></small>
+        </div>
+
+        <div class="field" id="key-field">
+          <label for="set-key">Clé API</label>
+          <input id="set-key" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…" />
+          <small>Conservée en local, dans le stockage de l'application. Jamais envoyée ailleurs qu'au service choisi.</small>
+        </div>
+
+        <div id="set-status" class="set-status" hidden></div>
+
+        <footer class="modal-foot">
+          <button id="btn-test" class="btn" type="button">Tester la connexion</button>
+          <div class="spacer"></div>
+          <button id="btn-save" class="btn primary" type="button">Enregistrer</button>
+        </footer>
+      </div>
+    </div>
+
+    <div id="tooltip" class="tooltip" hidden></div>
+    <div id="ctxmenu" class="ctxmenu" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="./vendor/d3.min.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
