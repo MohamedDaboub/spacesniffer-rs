@@ -21,6 +21,8 @@ async function real() {
     startScan: (path) => invoke("start_scan", { path }),
     cancelScan: () => invoke("cancel_scan"),
     getNode: (id, depth = 5) => invoke("get_node", { id, depth }),
+    expandNode: (id) => invoke("expand_node", { id }),
+    lockedItems: (id, limit = 60) => invoke("locked_items", { id, limit }),
     nodeDetails: (id) => invoke("node_details", { id }),
     largestFiles: (id, limit = 15) => invoke("largest_files", { id, limit }),
     find: (query, limit = 40) => invoke("find", { query, limit }),
@@ -31,9 +33,27 @@ async function real() {
     aiAsk: (req) => invoke("ai_ask", { req }),
     aiModels: (provider, baseUrl, apiKey) =>
       invoke("ai_models", { provider, baseUrl, apiKey }),
+    isElevated: () => invoke("is_elevated"),
+    relaunchElevated: () => invoke("relaunch_elevated"),
+    securityScan: (req) => invoke("security_scan", { req }),
+    securityCancel: () => invoke("security_cancel"),
+    securityStatus: () => invoke("security_status"),
     onProgress: (cb) => {
       const p = listen("scan://progress", (e) => cb(e.payload));
       return () => p.then((un) => un());
+    },
+    /**
+     * Flux de l'analyse de sécurité. Les constats arrivent un par un pendant
+     * l'analyse : l'utilisateur voit les résultats se remplir au lieu d'attendre
+     * plusieurs minutes devant une barre muette.
+     */
+    onSecurity: ({ progress, finding, done }) => {
+      const subs = [
+        listen("security://progress", (e) => progress && progress(e.payload)),
+        listen("security://finding", (e) => finding && finding(e.payload)),
+        listen("security://done", (e) => done && done(e.payload)),
+      ];
+      return () => subs.forEach((p) => p.then((un) => un()));
     },
   };
 }

@@ -20,12 +20,18 @@ serde_json = "1"
 jwalk = "0.8"
 sysinfo = "0.33"
 trash = "5"
+# Empreintes SHA-256 du module de sécurité (comparaison aux signatures connues).
+sha2 = "0.10"
 # Relais des appels au modèle : évite les blocages CORS d'Ollama et garde la
 # CSP de l'application stricte (voir src/ai.rs).
 reqwest = { version = "0.12", default-features = false, features = [
     "json",
     "rustls-tls",
 ] }
+
+# Lecture (seule) du registre : clés de persistance et chemins de services.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
 
 [profile.release]
 codegen-units = 1

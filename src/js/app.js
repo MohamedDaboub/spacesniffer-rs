@@ -4,6 +4,7 @@ import { api, IS_TAURI } from "./api.js";
 import { Treemap } from "./treemap.js";
 import * as fmt from "./format.js";
 import * as ai from "./assistant.js";
+import * as sec from "./security.js";
 import { icon, hydrate, BRAND_MARK, CATEGORY_ICON, VERDICT_ICON } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,10 @@ const el = {
   legend: $("legend"),
   list: $("list"),
   listTitle: $("list-title"),
+  lockedPanel: $("locked-panel"),
+  lockedLead: $("locked-lead"),
+  lockedList: $("locked-list"),
+  elevate: $("btn-elevate"),
   stRoot: $("st-root"),
   stSize: $("st-size"),
   stCount: $("st-count"),
@@ -56,7 +61,9 @@ const el = {
   settings: $("settings"),
   settingsBtn: $("btn-settings"),
   settingsClose: $("settings-close"),
-  providers: $("providers"),
+  securityBtn: $("btn-security"),
+  setProvider: $("set-provider"),
+  setProviderNote: $("set-provider-note"),
   setUrl: $("set-url"),
   setNote: $("set-note"),
   setModel: $("set-model"),
@@ -112,7 +119,15 @@ const PROMPTS = [
     onHover: showTooltip,
     onSelect: selectNode,
     onZoom: (node, rect) => zoomInto(node.id, rect),
+    onExpand: expandAggregate,
     onContext: openContextMenu,
+  });
+
+  sec.init({
+    backend: state.backend,
+    toast,
+    escapeHtml,
+    currentPath: () => (state.view ? state.view.path : el.path.value.trim()),
   });
 
   await renderWelcome();
@@ -209,6 +224,7 @@ async function startScan(path) {
     tm.render(state.view, null);
     renderCrumbs();
     refreshList();
+    refreshLocked();
     renderDetails(null);
     resetAssistant();
     updateStatus();
@@ -241,6 +257,46 @@ async function zoomInto(id, rect) {
   tm.render(state.view, rect ? { dir: "in", rect } : null);
   renderCrumbs();
   refreshList();
+  refreshLocked();
+}
+
+/**
+ * Clic sur le pseudo-nœud « … N éléments plus petits ».
+ *
+ * Ce rectangle gris était un cul-de-sac : dessiné, il absorbait le clic sans
+ * rien faire. Il connaît maintenant le dossier dont il masque le contenu, et
+ * demande au backend la vue **complète** de ce dossier — un seul niveau, mais
+ * tous les enfants, sans seuil de taille.
+ */
+async function expandAggregate(node) {
+  if (node.lumpedByFilter) {
+    // Regroupement produit côté frontend par l'option « Dossiers seuls ».
+    toast("Décochez « Dossiers seuls » pour revoir ces fichiers.");
+    return;
+  }
+  if (!(node.parentId >= 0)) {
+    // Reliquat d'une vue déjà déployée : le rouvrir renverrait la même chose.
+    // On oriente vers les outils faits pour ça plutôt que de ne rien faire.
+    toast(
+      `${fmt.count(node.hiddenCount || 0)} éléments trop petits pour être dessinés — voyez « Plus gros fichiers » ou zoomez dans le dossier.`
+    );
+    return;
+  }
+  el.tooltip.hidden = true;
+  try {
+    const res = await state.backend.expandNode(node.parentId);
+    state.view = res.node;
+    state.trail = res.trail;
+    tm.render(state.view, null);
+    renderCrumbs();
+    refreshList();
+    refreshLocked();
+    toast(
+      `Vue détaillée : ${fmt.count(node.hiddenCount || 0)} élément(s) auparavant regroupé(s) sont maintenant affichés.`
+    );
+  } catch (e) {
+    toast(errMsg(e), true);
+  }
 }
 
 async function zoomOutTo(id) {
@@ -254,6 +310,7 @@ async function zoomOutTo(id) {
   tm.render(state.view, rect ? { dir: "out", rect } : null);
   renderCrumbs();
   refreshList();
+  refreshLocked();
 }
 
 function goUp() {
@@ -406,19 +463,30 @@ function renderAnswer(question, a) {
 
 function renderSettingsForm() {
   const s = ai.loadSettings();
-  el.providers.innerHTML = Object.entries(ai.PROVIDERS)
+
+  // Les fournisseurs sont groupés en `<optgroup>` : les trois moteurs mis en
+  // avant d'abord, les compatibles historiques ensuite.
+  const groups = new Map();
+  for (const [key, p] of Object.entries(ai.PROVIDERS)) {
+    const g = p.group || "Autres";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([key, p]);
+  }
+  el.setProvider.innerHTML = [...groups]
     .map(
-      ([key, p]) => `
-      <label class="provider${key === s.provider ? " on" : ""}" data-provider="${key}">
-        <input type="radio" name="provider" value="${key}" ${key === s.provider ? "checked" : ""} />
-        <div><b>${escapeHtml(p.label)}</b><span>${escapeHtml(p.note)}</span></div>
-      </label>`
+      ([label, items]) => `
+      <optgroup label="${escapeHtml(label)}">
+        ${items
+          .map(
+            ([key, p]) =>
+              `<option value="${key}"${key === s.provider ? " selected" : ""}>${escapeHtml(
+                p.label
+              )}</option>`
+          )
+          .join("")}
+      </optgroup>`
     )
     .join("");
-
-  for (const label of el.providers.querySelectorAll(".provider")) {
-    label.addEventListener("change", () => applyProvider(label.dataset.provider, true));
-  }
 
   el.setUrl.value = s.baseUrl;
   el.setModel.value = s.model;
@@ -430,13 +498,14 @@ function renderSettingsForm() {
 function applyProvider(key, resetFields) {
   const p = ai.PROVIDERS[key];
   if (!p) return;
-  for (const label of el.providers.querySelectorAll(".provider")) {
-    label.classList.toggle("on", label.dataset.provider === key);
-  }
+  el.setProvider.value = key;
   if (resetFields) {
     el.setUrl.value = p.baseUrl;
     el.setModel.value = p.model;
+    // Les modèles détectés chez le fournisseur précédent n'ont plus de sens.
+    el.modelList.innerHTML = "";
   }
+  el.setProviderNote.textContent = p.note;
   el.setNote.textContent = p.docs;
   el.setModelNote.textContent = p.needsKey
     ? "Saisissez un identifiant de modèle, ou cliquez sur Détecter."
@@ -446,8 +515,7 @@ function applyProvider(key, resetFields) {
 }
 
 function currentForm() {
-  const provider =
-    el.providers.querySelector("input[name=provider]:checked")?.value || "ollama";
+  const provider = el.setProvider.value || "ollama";
   return {
     provider,
     baseUrl: el.setUrl.value.trim(),
@@ -544,6 +612,69 @@ function paintList(hits, emptyMsg) {
   }
 }
 
+/**
+ * Dossiers refusés par Windows dans la vue courante.
+ *
+ * Ils pèsent 0 octet : la treemap ne peut donc pas leur donner de surface, et
+ * ils disparaissaient purement et simplement. Ce panneau est le seul endroit où
+ * ils redeviennent atteignables — sélectionnables, ouvrables dans l'explorateur,
+ * et accompagnés du bouton de relance en administrateur qui les rendrait
+ * mesurables.
+ */
+async function refreshLocked() {
+  if (!state.summary) {
+    el.lockedPanel.hidden = true;
+    return;
+  }
+  const total = state.summary.deniedDirs || 0;
+  let hits = [];
+  try {
+    hits = await state.backend.lockedItems(state.view.id, 60);
+  } catch {
+    hits = [];
+  }
+  if (!total && !hits.length) {
+    el.lockedPanel.hidden = true;
+    return;
+  }
+
+  el.lockedPanel.hidden = false;
+  el.lockedLead.textContent = hits.length
+    ? `Windows a refusé la lecture de ${fmt.count(hits.length)} dossier(s) ici. Leur contenu n'est pas mesuré : ils comptent pour 0 octet dans la carte.`
+    : `Aucun dossier bloqué dans cette vue — ${fmt.count(total)} sur l'ensemble du scan.`;
+
+  el.lockedList.innerHTML = "";
+  for (const h of hits) {
+    const li = document.createElement("li");
+    li.title = h.path;
+    li.innerHTML = `<i class="sw caution"></i>
+      <span class="h-name">${escapeHtml(h.name)}</span>
+      <span class="h-size">bloqué</span>`;
+    li.addEventListener("click", () => selectNode(h));
+    li.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      openContextMenu(h, e);
+    });
+    el.lockedList.appendChild(li);
+  }
+  // Inutile de proposer l'élévation si on l'a déjà, ou s'il n'y a rien à gagner.
+  el.elevate.hidden = Boolean(state.summary.elevated) || !total;
+}
+
+async function elevate() {
+  const ok = window.confirm(
+    "Redémarrer SpaceSniffer RS avec les droits administrateur ?\n\n" +
+      "Windows affichera sa demande d'autorisation (UAC). Le scan en cours sera perdu " +
+      "et devra être relancé, mais les dossiers protégés seront alors mesurables."
+  );
+  if (!ok) return;
+  try {
+    await state.backend.relaunchElevated();
+  } catch (e) {
+    toast(errMsg(e), true);
+  }
+}
+
 let searchTimer = null;
 function onSearch() {
   clearTimeout(searchTimer);
@@ -570,13 +701,31 @@ function showTooltip(node, event) {
   }
   const rootSize = state.view ? state.view.size : 0;
   const share = rootSize ? (node.size * 100) / rootSize : 0;
-  el.tooltip.innerHTML = `
-    <div class="t-name"><i class="sw ${node.category}"></i>${escapeHtml(node.name)}</div>
-    <div class="t-row"><span>${node.isDir ? "Dossier" : "Fichier"}</span><b>${fmt.bytes(node.size)}</b></div>
-    <div class="t-row"><span>Part de la vue</span><b>${fmt.percent(share)}</b></div>
-    ${node.isDir ? `<div class="t-row"><span>Fichiers</span><b>${fmt.count(node.files)}</b></div>` : ""}
-    <div class="t-row"><span>Règle</span><b>${escapeHtml(node.ruleLabel || fmt.CATEGORY_LABEL[node.category])}</b></div>
-    <div class="t-path">${escapeHtml(node.path)}</div>`;
+  // Le regroupement gris a sa propre fiche : sans elle, rien ne dit qu'il
+  // cache N éléments ni qu'un clic les fait apparaître.
+  if (node.aggregated) {
+    const openable = node.parentId >= 0;
+    el.tooltip.innerHTML = `
+      <div class="t-name"><i class="sw ${node.category}"></i>${escapeHtml(node.name)}</div>
+      <div class="t-row"><span>Éléments regroupés</span><b>${fmt.count(node.hiddenCount || 0)}</b></div>
+      <div class="t-row"><span>Poids cumulé</span><b>${fmt.bytes(node.size)}</b></div>
+      <div class="t-row"><span>Part de la vue</span><b>${fmt.percent(share)}</b></div>
+      <div class="t-hint">${
+        node.lumpedByFilter
+          ? "Masqués par « Dossiers seuls »"
+          : openable
+            ? "Cliquez pour afficher le détail"
+            : "Trop petits pour être dessinés un par un"
+      }</div>`;
+  } else {
+    el.tooltip.innerHTML = `
+      <div class="t-name"><i class="sw ${node.category}"></i>${escapeHtml(node.name)}</div>
+      <div class="t-row"><span>${node.isDir ? "Dossier" : "Fichier"}</span><b>${fmt.bytes(node.size)}</b></div>
+      <div class="t-row"><span>Part de la vue</span><b>${fmt.percent(share)}</b></div>
+      ${node.isDir ? `<div class="t-row"><span>Fichiers</span><b>${fmt.count(node.files)}</b></div>` : ""}
+      <div class="t-row"><span>Règle</span><b>${escapeHtml(node.ruleLabel || fmt.CATEGORY_LABEL[node.category])}</b></div>
+      <div class="t-path">${escapeHtml(node.path)}</div>`;
+  }
   el.tooltip.hidden = false;
   const r = el.tooltip.getBoundingClientRect();
   const x = Math.min(event.clientX + 16, window.innerWidth - r.width - 10);
@@ -670,9 +819,11 @@ function updateStatus() {
   if (!s) return;
   el.stRoot.textContent = state.trail.length ? state.trail[0].name : "—";
   el.stSize.textContent = `${fmt.bytes(s.totalBytes)} analysés`;
-  el.stCount.textContent = `${fmt.count(s.scannedFiles)} fichiers · ${fmt.count(
-    s.scannedDirs
-  )} dossiers · ${fmt.duration(s.durationMs)}${s.errors ? ` · ${fmt.count(s.errors)} inaccessibles` : ""}`;
+  el.stCount.textContent =
+    `${fmt.count(s.scannedFiles)} fichiers · ${fmt.count(s.scannedDirs)} dossiers · ` +
+    `${fmt.duration(s.durationMs)}` +
+    (s.errors ? ` · ${fmt.count(s.errors)} erreurs de lecture` : "") +
+    (s.deniedDirs ? ` · ${fmt.count(s.deniedDirs)} dossiers bloqués` : "");
 
   if (s.diskTotal) {
     const used = s.diskTotal - (s.diskFree ?? 0);
@@ -743,8 +894,15 @@ function bindEvents() {
   });
   el.aiSettings.addEventListener("click", openSettings);
 
+  // Dossiers inaccessibles
+  el.elevate.addEventListener("click", elevate);
+
+  // Sécurité
+  el.securityBtn.addEventListener("click", sec.open);
+
   // Réglages
   el.settingsBtn.addEventListener("click", openSettings);
+  el.setProvider.addEventListener("change", () => applyProvider(el.setProvider.value, true));
   el.settingsClose.addEventListener("click", () => (el.settings.hidden = true));
   el.settings.addEventListener("click", (e) => {
     if (e.target === el.settings) el.settings.hidden = true;
@@ -770,6 +928,11 @@ function bindEvents() {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sec.isOpen()) {
+      // Pendant une analyse, `close()` refuse et rappelle qu'il faut « Stop ».
+      sec.close();
+      return;
+    }
     if (e.key === "Escape" && !el.settings.hidden) {
       el.settings.hidden = true;
       return;

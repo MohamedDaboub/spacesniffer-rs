@@ -18,6 +18,7 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   settings:
     '<path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
 
   // ─── Objets ───
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -37,8 +38,29 @@ const P = {
   sparkles:
     '<path d="M12 3.5 13.6 8 18 9.6 13.6 11.2 12 15.7 10.4 11.2 6 9.6 10.4 8z"/><path d="M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/><path d="M5.5 15l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4L3.6 17l1.4-.5z"/>',
   send: '<path d="M20 4 3.5 10.8l6.6 2.1 2.1 6.6z"/><path d="M20 4l-9.9 8.9"/>',
+  // Deux lobes symétriques + circonvolutions : lisible dès 14 px, là où un
+  // « cerveau détaillé » se transforme en tache.
   brain:
-    '<path d="M9.5 5.5A2.5 2.5 0 0 0 7 8a2.5 2.5 0 0 0-1.5 4.5A2.5 2.5 0 0 0 7 17a2.5 2.5 0 0 0 2.5 2.5V5.5z"/><path d="M14.5 5.5A2.5 2.5 0 0 1 17 8a2.5 2.5 0 0 1 1.5 4.5A2.5 2.5 0 0 1 17 17a2.5 2.5 0 0 1-2.5 2.5V5.5z"/><path d="M12 4v16"/>',
+    '<path d="M12 5.1A3.1 3.1 0 0 0 6.6 7.3 2.8 2.8 0 0 0 5.2 12a2.9 2.9 0 0 0 1.7 4.6A3 3 0 0 0 12 18.9z"/>' +
+    '<path d="M12 5.1a3.1 3.1 0 0 1 5.4 2.2A2.8 2.8 0 0 1 18.8 12a2.9 2.9 0 0 1-1.7 4.6A3 3 0 0 1 12 18.9z"/>' +
+    '<path d="M12 5.1v13.8"/>' +
+    '<path d="M9 9.4h1.7M9.2 14h1.5M13.3 9.4H15M13.3 14h1.5"/>',
+  // Variante « circuit » du bouton de la barre d'outils : le cerveau seul se
+  // confond avec un nuage à cette taille, les nœuds lèvent l'ambiguïté.
+  aiChip:
+    '<path d="M12 4.6A2.9 2.9 0 0 0 7 6.6 2.6 2.6 0 0 0 5.6 11a2.7 2.7 0 0 0 1.6 4.4 2.8 2.8 0 0 0 4.8 2z"/>' +
+    '<path d="M12 4.6a2.9 2.9 0 0 1 5 2 2.6 2.6 0 0 1 1.4 4.4 2.7 2.7 0 0 1-1.6 4.4 2.8 2.8 0 0 1-4.8 2z"/>' +
+    '<path d="M12 4.6v12.8"/><path d="M12 20.4v-3"/><path d="M9 10.4H6.6M15 13.6h2.4"/>' +
+    '<circle cx="12" cy="19.6" r="1.1"/><circle cx="9.4" cy="10.4" r="1.1"/><circle cx="14.6" cy="13.6" r="1.1"/>',
+
+  // ─── Cybersécurité ───
+  scan: '<path d="M12 3.4 4.6 6.2v5.5c0 4.4 3 7.9 7.4 9.1 4.4-1.2 7.4-4.7 7.4-9.1V6.2z"/><circle cx="12" cy="11" r="2.6"/><path d="m13.9 12.9 2.1 2.1"/>',
+  bug: '<path d="M9 7a3 3 0 0 1 6 0"/><rect x="8" y="7" width="8" height="10" rx="4"/><path d="M8 10H5M16 10h3M8 14H4.5M16 14h3.5M9.5 17.6 7.5 20M14.5 17.6l2 2.4M12 4.6V3"/>',
+  lock: '<rect x="4.6" y="10.5" width="14.8" height="9.5" rx="2.2"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5"/><circle cx="12" cy="8" r=".9" fill="currentColor" stroke="none"/>',
+  admin: '<path d="M12 3.4 5 6.1v5.4c0 4.3 2.9 7.7 7 8.9 4.1-1.2 7-4.6 7-8.9V6.1z"/><path d="m9.2 12.1 2 2 3.6-3.9"/>',
+  monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
+  folderSearch: '<path d="M20 12V9.5a2 2 0 0 0-2-2h-8L8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6"/><circle cx="16.5" cy="16.5" r="3"/><path d="m18.8 18.8 2.2 2.2"/>',
   check: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/>',
   warn: '<path d="M12 4.5 3.8 18.5h16.4z"/><path d="M12 10v4"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/>',
   danger: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5"/><circle cx="12" cy="16" r=".9" fill="currentColor" stroke="none"/>',
@@ -84,6 +106,15 @@ export const VERDICT_ICON = {
   caution: "warn",
   danger: "danger",
   unknown: "question",
+};
+
+/** Icône associée à une gravité du module de sécurité. */
+export const SEVERITY_ICON = {
+  critical: "danger",
+  high: "warn",
+  medium: "bug",
+  low: "info",
+  info: "info",
 };
 
 /** Remplit tous les `[data-icon]` d'un conteneur (les boutons du HTML statique). */

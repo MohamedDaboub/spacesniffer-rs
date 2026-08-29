@@ -82,6 +82,12 @@ rule!(R_EXT_SYSTEM, "ext_system", Danger, "Composant système",
 rule!(R_SECURITY, "security", Danger, "Sécurité / antivirus",
     "Définitions et moteur de protection. Les supprimer laisse la machine sans défense (et Windows les rétablira aussitôt).");
 
+// Appliquée **après** le walk, aux dossiers dont Windows a refusé la lecture.
+// Elle n'est jamais renvoyée par `classify_dir` : c'est `scanner::mark_denied`
+// qui la pose, une fois qu'on sait que `read_dir` a échoué.
+rule!(R_ACCESS_DENIED, "access_denied", Caution, "Accès refusé",
+    "Windows a refusé la lecture de ce dossier : son contenu n'a pas pu être mesuré et la taille affichée (0 octet) est donc fausse. C'est le cas normal de « System Volume Information », « $Recycle.Bin » d'un autre utilisateur ou des profils voisins. Relancez l'analyse en administrateur pour le mesurer, ou ouvrez-le depuis l'explorateur.");
+
 // ─────────────────────────────── 🟠 Programmes & données ───────────────────────────────
 
 rule!(R_PROGRAM_FILES, "program_files", Caution, "Programme installé",
@@ -590,6 +596,7 @@ mod tests {
             R_DOWNLOAD_CACHE.key, R_TEMP_FILE.key, R_BACKUP_FILE.key, R_OFFICE_LOCK.key,
             R_USER_DATA.key, R_DOWNLOADS.key, R_MEDIA.key, R_DOCUMENT.key, R_ARCHIVE.key,
             R_SOURCE_CODE.key, R_DEFAULT_DIR.key, R_DEFAULT_FILE.key,
+            R_ACCESS_DENIED.key,
         ];
         let mut sorted = keys.to_vec();
         sorted.sort_unstable();

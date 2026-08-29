@@ -20,7 +20,7 @@ use std::time::Duration;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiRequest {
-    /// `ollama` | `anthropic` | `openai`
+    /// `ollama` | `gemini` | `deepseek` | `anthropic` | `openai`
     pub provider: String,
     pub base_url: String,
     pub model: String,
@@ -43,6 +43,12 @@ fn client() -> Result<reqwest::Client, String> {
 
 fn trim_url(url: &str) -> &str {
     url.trim().trim_end_matches('/')
+}
+
+/// Gemini nomme ses modèles `models/gemini-2.5-flash` dans les listings mais
+/// attend `gemini-2.5-flash` dans l'URL. On accepte les deux écritures.
+fn bare_model(model: &str) -> &str {
+    model.trim().trim_start_matches("models/")
 }
 
 /// Traduit les échecs réseau en conseils utilisables.
@@ -121,7 +127,23 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
                 ("anthropic-version", "2023-06-01".into()),
             ],
         ),
-        "openai" => (
+        // Gemini : la clé passe par l'en-tête `x-goog-api-key` et non par le
+        // paramètre `?key=` — une clé dans une URL finit dans les journaux du
+        // proxy et dans l'historique de n'importe quel intermédiaire.
+        "gemini" => (
+            format!(
+                "{base}/v1beta/models/{}:generateContent",
+                bare_model(&req.model)
+            ),
+            json!({
+                "systemInstruction": { "parts": [{ "text": req.system }] },
+                "contents": [{ "role": "user", "parts": [{ "text": req.prompt }] }],
+                "generationConfig": { "temperature": 0.2, "maxOutputTokens": max_tokens }
+            }),
+            vec![("x-goog-api-key", req.api_key.clone())],
+        ),
+        // DeepSeek expose une API strictement compatible OpenAI.
+        "openai" | "deepseek" => (
             format!("{base}/v1/chat/completions"),
             json!({
                 "model": req.model,
@@ -164,11 +186,32 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
         })
         .or_else(|| {
             value
-                .pointer("/choices/0/message/content") // openai
+                .pointer("/choices/0/message/content") // openai, deepseek
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         })
-        .ok_or_else(|| "Réponse du modèle vide ou dans un format inattendu.".to_string())?;
+        .or_else(|| {
+            // Gemini découpe parfois sa réponse en plusieurs `parts`.
+            value
+                .pointer("/candidates/0/content/parts")
+                .and_then(Value::as_array)
+                .map(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|p| p.get("text").and_then(Value::as_str))
+                        .collect::<Vec<_>>()
+                        .join("")
+                })
+                .filter(|s| !s.is_empty())
+        })
+        .ok_or_else(|| {
+            // Un blocage de sécurité Gemini renvoie 200 avec un corps sans texte :
+            // sans ce détail, l'utilisateur ne voit qu'un échec inexpliqué.
+            match value.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
+                Some(r) => format!("Le fournisseur a bloqué la requête (motif : {r})."),
+                None => "Réponse du modèle vide ou dans un format inattendu.".to_string(),
+            }
+        })?;
 
     Ok(text)
 }
@@ -207,14 +250,40 @@ pub async fn list_models(
             }
             Ok(models)
         }
-        "openai" => {
+        "gemini" => {
+            let res = http
+                .get(format!("{base}/v1beta/models?pageSize=200"))
+                .header("x-goog-api-key", api_key)
+                .send()
+                .await
+                .map_err(|e| net_error("gemini", &base, e))?;
+            let value = check_status("gemini", res).await?;
+            let mut models: Vec<String> = value["models"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        // Seuls les modèles capables de `generateContent` nous servent.
+                        .filter(|m| {
+                            m["supportedGenerationMethods"]
+                                .as_array()
+                                .map(|v| v.iter().any(|s| s == "generateContent"))
+                                .unwrap_or(true)
+                        })
+                        .filter_map(|m| m["name"].as_str().map(|n| bare_model(n).to_owned()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            models.sort();
+            Ok(models)
+        }
+        "openai" | "deepseek" => {
             let res = http
                 .get(format!("{base}/v1/models"))
                 .header("authorization", format!("Bearer {api_key}"))
                 .send()
                 .await
-                .map_err(|e| net_error("openai", &base, e))?;
-            let value = check_status("openai", res).await?;
+                .map_err(|e| net_error(&provider, &base, e))?;
+            let value = check_status(&provider, res).await?;
             let mut models: Vec<String> = value["data"]
                 .as_array()
                 .map(|a| {

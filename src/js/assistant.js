@@ -13,17 +13,45 @@ import * as fmt from "./format.js";
 
 const STORE_KEY = "spacesniffer.assistant";
 
+/**
+ * Fournisseurs proposés dans le sélecteur des réglages.
+ *
+ * `group` pilote les `<optgroup>` : les trois moteurs mis en avant d'abord,
+ * les compatibles historiques ensuite. Aucun n'installe quoi que ce soit —
+ * Ollama en particulier doit être démarré par l'utilisateur, l'application se
+ * contente de s'y connecter.
+ */
 export const PROVIDERS = {
+  gemini: {
+    label: "Gemini — Google",
+    group: "Moteurs",
+    baseUrl: "https://generativelanguage.googleapis.com",
+    model: "gemini-2.5-flash",
+    needsKey: true,
+    note: "Rapide et généreux en quota gratuit. La clé se crée en une minute sur Google AI Studio.",
+    docs: "Clé depuis aistudio.google.com/apikey. « Détecter » liste les modèles autorisés par votre clé.",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    group: "Moteurs",
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-chat",
+    needsKey: true,
+    note: "API compatible OpenAI, tarif très bas. « deepseek-chat » suffit largement ici.",
+    docs: "Clé au format sk-… depuis platform.deepseek.com.",
+  },
   ollama: {
     label: "Ollama — modèle local",
+    group: "Moteurs",
     baseUrl: "http://localhost:11434",
     model: "llama3.2",
     needsKey: false,
-    note: "Rien ne sort de la machine. Démarrez « ollama serve », puis « ollama pull llama3.2 ».",
+    note: "Rien ne sort de la machine. À vous de lancer « ollama serve » puis « ollama pull llama3.2 » : l'application ne l'installe pas.",
     docs: "Modèles conseillés : llama3.2, qwen2.5:7b, mistral-nemo.",
   },
   anthropic: {
     label: "Anthropic — Claude",
+    group: "Autres services compatibles",
     baseUrl: "https://api.anthropic.com",
     model: "claude-sonnet-5",
     needsKey: true,
@@ -32,6 +60,7 @@ export const PROVIDERS = {
   },
   openai: {
     label: "OpenAI ou compatible",
+    group: "Autres services compatibles",
     baseUrl: "https://api.openai.com",
     model: "gpt-4o-mini",
     needsKey: true,

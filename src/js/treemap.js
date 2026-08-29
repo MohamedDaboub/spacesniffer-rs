@@ -69,6 +69,8 @@ export class Treemap {
 
   /** Coupe l'arbre à `depth` niveaux et, si demandé, regroupe les fichiers. */
   #trim(node, depth) {
+    // `rule`/`ruleLabel` étaient perdus ici : l'infobulle retombait alors sur
+    // le libellé générique de la catégorie au lieu du verdict du moteur.
     const out = {
       id: node.id,
       name: node.name,
@@ -77,8 +79,14 @@ export class Treemap {
       isDir: node.isDir,
       files: node.files,
       category: node.category,
+      rule: node.rule,
+      ruleLabel: node.ruleLabel,
+      denied: node.denied,
       aggregated: node.aggregated,
+      parentId: node.parentId,
+      hiddenCount: node.hiddenCount,
       hasMore: node.hasMore,
+      lumpedByFilter: node.lumpedByFilter,
     };
     if (!node.children || !node.children.length || depth <= 0) return out;
 
@@ -98,7 +106,13 @@ export class Treemap {
             isDir: false,
             files: loose.length,
             category: "neutral",
+            ruleLabel: "Fichiers masqués par « Dossiers seuls »",
             aggregated: true,
+            // Décocher « Dossiers seuls » suffit à les revoir : pas de dossier
+            // à rouvrir côté Rust, donc pas de `parentId`. Le drapeau distingue
+            // ce cas du reliquat irréductible d'une vue déjà déployée.
+            lumpedByFilter: true,
+            hiddenCount: loose.length,
             children: [],
           },
         ]);
@@ -131,6 +145,14 @@ export class Treemap {
 
   static fill(d) {
     const c = d3.hsl(COLORS[d.data.category] || COLORS.neutral);
+    if (d.data.denied) {
+      // Ni gris mort ni fausse alerte : un ambre désaturé, cohérent avec la
+      // catégorie « caution » que porte la règle « Accès refusé ».
+      const k = d3.hsl(COLORS.caution);
+      k.s *= 0.55;
+      k.l = 0.34;
+      return k.formatHex();
+    }
     if (d.data.aggregated) {
       c.s *= 0.22;
       c.l = 0.42;
@@ -157,10 +179,13 @@ export class Treemap {
       .join("g")
       // `closed` = dossier dont on n'affiche pas le contenu (limite de niveaux) :
       // il reste plein, avec juste son bandeau, pour signaler qu'il est zoomable.
-      .attr(
-        "class",
-        (d) => `cell ${d.data.isDir ? (d.children ? "dir open" : "dir closed") : "leaf"}`
-      )
+      .attr("class", (d) => {
+        const kind = d.data.isDir ? (d.children ? "dir open" : "dir closed") : "leaf";
+        const flags =
+          (d.data.aggregated ? ` aggregate${d.data.parentId >= 0 ? " expandable" : ""}` : "") +
+          (d.data.denied ? " denied" : "");
+        return `cell ${kind}${flags}`;
+      })
       .attr("transform", (d) => `translate(${d.x0},${d.y0})`)
       .classed("selected", (d) => d.data.id >= 0 && d.data.id === this.selectedId);
 
@@ -243,7 +268,14 @@ export class Treemap {
     })
       .on("click", (event, d) => {
         event.stopPropagation();
-        if (d.data.id < 0) return; // pseudo-nœud d'agrégation
+        // Le regroupement « … N éléments plus petits » n'a pas d'identifiant à
+        // lui, mais il connaît le dossier dont il masque le contenu : le clic
+        // demande donc la vue détaillée de ce dossier. C'est ce chaînon qui
+        // manquait — le carré était dessiné, gris, et absorbait le clic.
+        if (d.data.id < 0) {
+          this.h.onExpand && this.h.onExpand(d.data);
+          return;
+        }
         this.h.onSelect && this.h.onSelect(d.data);
         if (d.data.isDir) {
           this.h.onZoom && this.h.onZoom(d.data, { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 });

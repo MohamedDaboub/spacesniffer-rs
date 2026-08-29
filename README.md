@@ -14,11 +14,17 @@ automatique selon le risque qu'il y a à supprimer chaque fichier.
 |---|---|
 | **Treemap interactive** | Chaque fichier / dossier est un rectangle proportionnel à sa taille. Clic = zoom animé, survol = infobulle (nom, taille, chemin, part de la vue). |
 | **Moteur « safe to delete »** | ~60 règles **nommées** : pas seulement une couleur, mais « Cache de navigateur », « WinSxS — magasin de composants », « Dépendances node_modules »… chacune avec son explication. |
-| **Assistant IA** | Ollama en local, Claude ou tout serveur compatible OpenAI. Il reçoit la fiche réelle de l'élément (chemin, contenu, verdict du moteur) et répond « puis-je supprimer ça ? ». |
+| **Assistant IA** | Sélecteur de moteur : **Gemini**, **DeepSeek**, **Ollama** (local), plus Anthropic et OpenAI. Il reçoit la fiche réelle de l'élément (chemin, contenu, verdict du moteur) et répond « puis-je supprimer ça ? ». |
+| **Module Cybersécurité** | Analyse complète du PC ou d'un dossier, interruptible : état et moteur natif de Windows Defender, heuristiques de fichiers (double extension, exécutable déguisé, nom retourné), audit de configuration (pare-feu, `hosts`, démarrage automatique, permissions du `PATH`, chemins de services). |
 | **Zoom paresseux** | L'arbre complet reste côté Rust ; le frontend ne reçoit qu'une vue élaguée et redemande le détail à chaque zoom. Un `C:\` d'1 M de fichiers reste fluide. |
 | **Actions** | Ouvrir, afficher dans l'explorateur, copier le chemin, envoyer à la corbeille (réversible). |
 | **Recherche** | Par sous-chaîne sur tout l'arbre scanné, triée par taille. |
 | **Mode sombre** | Interface unique, épurée, animations `cubic-in-out` de 560 ms. |
+
+---
+
+> **Toutes les commandes du projet** — build, tests, lint, Ollama, `MpCmdRun.exe`,
+> dépannage — sont rassemblées dans [`COMMANDES.md`](COMMANDES.md).
 
 ---
 
@@ -81,6 +87,7 @@ formats de données. Pratique pour itérer sur le design sans recompiler.
 │     ├─ app.js              Orchestration : scan, navigation, panneaux, actions
 │     ├─ treemap.js          Composant D3 : layout squarifié + zoom animé
 │     ├─ assistant.js        Réglages IA, invite, contrat JSON, stockage local
+│     ├─ security.js         Panneau d'analyse de sécurité (flux temps réel)
 │     ├─ icons.js            Jeu d'icônes SVG maison (grille 24, currentColor)
 │     ├─ api.js              Pont IPC — bascule sur mock.js hors Tauri
 │     ├─ mock.js             Backend de démonstration
@@ -91,7 +98,8 @@ formats de données. Pratique pour itérer sur le design sans recompiler.
    │  ├─ lib.rs              Commandes Tauri + état applicatif
    │  ├─ scanner.rs          Scan jwalk parallèle, arena, vues élaguées
    │  ├─ rules.rs            Moteur « safe to delete » (~60 règles nommées)
-   │  ├─ ai.rs               Relais vers Ollama / Anthropic / OpenAI
+   │  ├─ ai.rs               Relais vers Gemini / DeepSeek / Ollama / Anthropic / OpenAI
+   │  ├─ security.rs         Analyse de sécurité : Defender, heuristiques, configuration
    │  └─ model.rs            Types partagés et sérialisation
    ├─ app.manifest          Manifeste Windows : PerMonitorV2 + chemins longs
    ├─ build.rs
@@ -154,6 +162,27 @@ Deux garde-fous, appris à la dure sur un `AppData\Local` de 640 000 fichiers :
 Le test `la_vue_reste_sous_le_plafond_sur_un_arbre_dense` construit un arbre de
 262 000 nœuds tous non vides et vérifie les deux — c'est le genre de bug qui ne
 se voit pas sur un petit dossier de test.
+
+**Le regroupement est cliquable.** Un pseudo-nœud « … N éléments plus petits »
+porte l'identifiant du dossier dont il masque le contenu (`parentId`). Le clic
+appelle `expand_node`, qui renvoie la vue **complète** de ce dossier — un seul
+niveau, mais tous les enfants, sans seuil de taille. Sans ce chaînon le carré
+gris était dessiné, absorbait le clic et ne faisait rien : un cul-de-sac visuel
+au milieu de la carte.
+
+### Les dossiers refusés par Windows
+
+`jwalk` avale silencieusement les `PermissionDenied` : le dossier apparaît dans
+l'arbre, mais sans enfant et avec une taille nulle. Il finissait donc dans le
+regroupement, c'est-à-dire nulle part.
+
+On ne peut pas trancher pendant le walk — à ce moment-là on ignore encore si le
+dossier aura des enfants. `scanner::mark_denied` fait donc une passe finale : une
+seule `read_dir` par dossier vide (plafonnée à 60 000, négligeable devant le
+scan), qui distingue un dossier réellement vide d'un dossier interdit. Les
+seconds reçoivent la règle `access_denied`, remontent dans le panneau **Dossiers
+inaccessibles**, sont comptés dans la barre de statut, et déclenchent la
+proposition de relance en administrateur — seule façon de les mesurer vraiment.
 
 ### Le zoom animé
 
@@ -225,15 +254,23 @@ demande aucun autre changement. Tests : `cd src-tauri && cargo test`.
 
 ## L'assistant IA
 
-Bouton ⚙ dans la barre du haut, ou « réglages » dans le panneau Assistant.
+Bouton 🧠 dans la barre du haut, ou « réglages » dans le panneau Assistant. Le
+moteur se choisit dans un menu déroulant :
 
-| Fournisseur | Adresse par défaut | Clé |
-|---|---|---|
-| **Ollama** (local, rien ne sort de la machine) | `http://localhost:11434` | — |
-| **Anthropic** | `https://api.anthropic.com` | `sk-ant-…` |
-| **OpenAI ou compatible** (LM Studio, vLLM, Groq, OpenRouter…) | `https://api.openai.com` | `sk-…` |
+| Fournisseur | Adresse par défaut | Modèle par défaut | Clé |
+|---|---|---|---|
+| **Gemini** | `https://generativelanguage.googleapis.com` | `gemini-2.5-flash` | [AI Studio](https://aistudio.google.com/apikey) |
+| **DeepSeek** | `https://api.deepseek.com` | `deepseek-chat` | `sk-…` |
+| **Ollama** (local, rien ne sort de la machine) | `http://localhost:11434` | `llama3.2` | — |
+| **Anthropic** | `https://api.anthropic.com` | `claude-sonnet-5` | `sk-ant-…` |
+| **OpenAI ou compatible** (LM Studio, vLLM, Groq, OpenRouter…) | `https://api.openai.com` | `gpt-4o-mini` | `sk-…` |
 
-Pour Ollama :
+La clé Gemini part dans l'en-tête `x-goog-api-key` et **non** dans le paramètre
+`?key=` : une clé placée dans une URL finit dans les journaux de tous les
+intermédiaires. DeepSeek partage le chemin `/v1/chat/completions` d'OpenAI.
+
+**Ollama n'est pas installé par l'application** : elle se contente de s'y
+connecter. À vous de le démarrer :
 
 ```bash
 ollama serve
@@ -273,6 +310,49 @@ est relayé par Rust, pour trois raisons concrètes :
 
 ---
 
+## Le module Cybersécurité
+
+Bouton **bouclier** dans la barre du haut. Deux entrées — **Analyser tout le PC**
+et **Analyser ce dossier** — et un bouton **Stop** actif du début à la fin.
+
+**Aucun de ces trois moteurs ne suffit seul**, c'est pourquoi ils sont tous là :
+
+| Moteur | Ce qu'il apporte | Ce qui lui échappe |
+|---|---|---|
+| **Windows Defender** (`MpCmdRun.exe`, `Get-Mp*`) | Signatures à jour, accès noyau, moteur signé. Inutile de réécrire un antivirus quand la machine en a déjà un. | Une anomalie de *forme* qui n'a pas encore de signature. |
+| **Heuristiques de fichiers** | `facture.pdf.exe`, nom retourné par un caractère RLO (U+202E), PE déguisé en `.jpg`, exécutable caché dans un dossier de démarrage, empreinte SHA-256 connue. | Le code déjà connu et déjà bloqué. |
+| **Audit de configuration** | Protection temps réel ou pare-feu désactivés, `hosts` détourné, clé `Run` pointant vers `%TEMP%`, dossier du `PATH` inscriptible, chemin de service sans guillemets. | Les fichiers eux-mêmes. |
+
+**Ce que « tout le PC » veut dire.** Les heuristiques ne hachent pas chaque octet
+du disque — ce serait des heures pour un résultat que Defender produit mieux.
+Elles ciblent les emplacements par lesquels un code hostile arrive et se
+maintient : `%TEMP%`, `%APPDATA%`, `Downloads`, `Desktop`, `Public`,
+`ProgramData`, `Windows\Temp`, `Windows\Tasks`. Le reste du volume est couvert
+par le moteur Defender, lancé en parallèle si la case est cochée. Le rapport
+affiche systématiquement son périmètre et ses limites dans la section *Portée de
+l'analyse* : un rapport qui ne dit pas ce qu'il n'a pas regardé est un rapport
+qui ment.
+
+**L'annulation.** Un `Arc<AtomicBool>` sert de jeton, relu à chaque entrée du
+walk, entre chaque contrôle, et dans la boucle d'attente des processus fils. Un
+`MpCmdRun.exe` en cours est explicitement `kill()` — sinon « Stop » laisserait
+une analyse antivirus tourner en arrière-plan pendant des minutes. Les tubes de
+sortie sont drainés par deux fils dédiés : sans ça, un processus bavard remplit
+le tampon du tube et se bloque avant qu'on puisse le tuer.
+
+**Le module ne modifie rien.** Lectures seules, à une exception documentée : la
+détection des dossiers du `PATH` inscriptibles se fait par **sonde d'écriture**
+(un fichier au nom unique, créé puis supprimé immédiatement) plutôt qu'en lisant
+les ACL. Les noms de groupes affichés par `icacls` sont traduits — « Utilisateurs »,
+« Tout le monde » — et une comparaison de chaînes serait fausse dès qu'on change
+la langue du système. La sonde, elle, répond exactement à la question posée.
+
+Chaque constat porte une gravité, le contrôle qui l'a produit, la preuve brute
+(ligne de `hosts`, valeur de registre, sortie d'`icacls`) et **quoi faire** —
+avec la méthode officielle quand elle existe.
+
+---
+
 ## Raccourcis
 
 | Touche | Action |
@@ -289,8 +369,11 @@ est relayé par Rust, pour trois raisons concrètes :
 
 - La suppression passe **toujours** par la corbeille (crate `trash`), jamais par un
   effacement définitif, et une confirmation rappelle la catégorie de l'élément.
-- Les dossiers inaccessibles (permissions) sont comptés et affichés dans la barre de
-  statut plutôt que de faire échouer le scan.
+- Les dossiers inaccessibles (permissions) sont identifiés nommément, listés dans le
+  panneau latéral et comptés dans la barre de statut, plutôt que de faire échouer le
+  scan ou de disparaître dans un regroupement.
+- La relance en administrateur passe par `Start-Process -Verb RunAs` : c'est Windows
+  qui affiche l'invite UAC, et l'utilisateur garde le dernier mot.
 - Les jonctions NTFS sont ignorées : `C:\Documents and Settings` ne fait pas exploser
   le total.
 - `src-tauri/app.manifest` doit rester **en ASCII pur**, y compris dans ses commentaires :

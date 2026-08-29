@@ -41,8 +41,10 @@
           />
         </div>
 
-        <button id="btn-settings" class="btn icon" data-icon="settings" data-icon-size="17"
-                title="Réglages de l'assistant"></button>
+        <button id="btn-security" class="btn icon shielded" data-icon="scan" data-icon-size="17"
+                title="Analyse de sécurité (antivirus & problèmes)"></button>
+        <button id="btn-settings" class="btn icon ai" data-icon="aiChip" data-icon-size="17"
+                title="Assistant IA — choix du moteur"></button>
       </header>
 
       <!-- ───────────────────────────── Fil d'Ariane ──────────────────────────── -->
@@ -189,6 +191,20 @@
             </form>
           </section>
 
+          <!-- Dossiers refusés par Windows : ils n'étaient jusqu'ici qu'un
+               carré gris muet dans la treemap. -->
+          <section class="panel" id="locked-panel" hidden>
+            <h3>
+              <span data-icon="lock" data-icon-size="13"></span>
+              Dossiers inaccessibles
+            </h3>
+            <p id="locked-lead" class="locked-lead"></p>
+            <ul id="locked-list" class="hitlist"></ul>
+            <button id="btn-elevate" class="btn small" data-icon="admin" hidden>
+              Relancer en administrateur
+            </button>
+          </section>
+
           <section class="panel">
             <h3>Code couleur</h3>
             <ul class="legend" id="legend"></ul>
@@ -229,7 +245,11 @@
           contenu réel, verdict du moteur de règles — et répond en français.
         </p>
 
-        <div class="providers" id="providers"></div>
+        <div class="field">
+          <label for="set-provider">Moteur d'intelligence artificielle</label>
+          <select id="set-provider" class="select-lg"></select>
+          <small id="set-provider-note"></small>
+        </div>
 
         <div class="field">
           <label for="set-url">Adresse du service</label>
@@ -262,6 +282,71 @@
           <div class="spacer"></div>
           <button id="btn-save" class="btn primary" type="button">Enregistrer</button>
         </footer>
+      </div>
+    </div>
+
+    <!-- ─────────────────────── Analyse de sécurité ─────────────────────────── -->
+    <div id="security" class="modal" hidden>
+      <div class="modal-card wide" role="dialog" aria-label="Analyse de sécurité">
+        <header class="modal-head">
+          <h2><span data-icon="scan" data-icon-size="18"></span> Analyse de sécurité</h2>
+          <button id="security-close" class="btn icon ghost" data-icon="close" title="Fermer"></button>
+        </header>
+
+        <p class="modal-lead">
+          Trois moteurs complémentaires : l'état et le moteur natif de <b>Windows Defender</b>,
+          des <b>heuristiques</b> qui repèrent ce qu'une signature ne voit pas (double extension,
+          exécutable déguisé, nom retourné), et un audit de <b>configuration</b> — protection
+          temps réel, pare-feu, fichier <code>hosts</code>, démarrage automatique, permissions.
+          Lectures seules : rien n'est supprimé ni modifié.
+        </p>
+
+        <div id="sec-defender" class="sec-card"></div>
+
+        <div class="sec-launch">
+          <button id="btn-sec-full" class="btn primary" data-icon="monitor">Analyser tout le PC</button>
+          <div class="sec-folder">
+            <input
+              id="sec-path"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Chemin du dossier à analyser"
+              aria-label="Dossier à analyser"
+            />
+            <button id="btn-sec-path" class="btn" data-icon="folderSearch">Analyser ce dossier</button>
+          </div>
+          <button id="btn-sec-stop" class="btn danger" data-icon="stop" hidden>Stop</button>
+        </div>
+
+        <div class="sec-opts">
+          <label class="toggle" title="Pilote MpCmdRun.exe, le moteur d'analyse de Windows Defender">
+            <input type="checkbox" id="sec-opt-defender" checked />
+            <span>Moteur Windows Defender</span>
+          </label>
+          <label class="toggle" title="Analyse complète au lieu d'une analyse rapide — plusieurs heures">
+            <input type="checkbox" id="sec-opt-deep" />
+            <span>Approfondie (très longue)</span>
+          </label>
+          <label class="toggle" title="Registre, pare-feu, hosts, permissions du PATH, chemins de services">
+            <input type="checkbox" id="sec-opt-system" checked />
+            <span>Contrôles système</span>
+          </label>
+        </div>
+
+        <div id="sec-progress" class="sec-progress" hidden>
+          <div class="sec-progress-head">
+            <span id="sec-phase">Préparation…</span>
+            <span id="sec-step" class="sec-step"></span>
+          </div>
+          <div class="sec-bar"><i id="sec-bar-fill"></i></div>
+          <p id="sec-current" class="scan-path">&nbsp;</p>
+        </div>
+
+        <div id="sec-summary" class="sec-summary" hidden></div>
+        <div id="sec-filters" class="sec-filters" hidden></div>
+        <ul id="sec-findings" class="sec-findings"></ul>
+        <div id="sec-notes" class="sec-notes" hidden></div>
       </div>
     </div>
 

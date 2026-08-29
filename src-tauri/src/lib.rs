@@ -9,6 +9,7 @@ mod ai;
 mod model;
 mod rules;
 mod scanner;
+mod security;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,11 @@ pub struct AppState {
     cancel: Arc<AtomicBool>,
     busy: Arc<AtomicBool>,
     tree: Arc<Mutex<Option<Tree>>>,
+    /// Jeton d'annulation de l'analyse de sécurité. Séparé de celui du scan
+    /// disque : les deux peuvent tourner en même temps, et un « Stop » sur l'une
+    /// ne doit pas tuer l'autre.
+    sec_cancel: Arc<AtomicBool>,
+    sec_busy: Arc<AtomicBool>,
 }
 
 type Cmd<T> = Result<T, String>;
@@ -169,6 +175,8 @@ async fn start_scan(
         total_bytes: tree.root().size,
         disk_total,
         disk_free,
+        denied_dirs: tree.denied_dirs,
+        elevated: security::is_elevated(),
     };
 
     *slot.lock().map_err(|_| "état corrompu".to_string())? = Some(tree);
@@ -194,6 +202,31 @@ fn get_node(state: State<'_, AppState>, id: i64, depth: Option<u32>) -> Cmd<Node
             node: scanner::build_view(tree, id, opts),
             trail: scanner::trail_of(tree, id),
         })
+    })
+}
+
+/// Vue « tout montrer » d'un dossier — la réponse au clic sur le pseudo-nœud
+/// « … N éléments plus petits », qui n'était jusqu'ici qu'un carré gris mort.
+#[tauri::command]
+fn expand_node(state: State<'_, AppState>, id: i64) -> Cmd<NodeResponse> {
+    with_tree(&state, |tree| {
+        let id = node_id(tree, id)?;
+        if !tree.nodes[id as usize].is_dir {
+            return Err("Cet élément n'a pas de contenu à détailler.".into());
+        }
+        Ok(NodeResponse {
+            node: scanner::build_view(tree, id, ViewOpts::expanded()),
+            trail: scanner::trail_of(tree, id),
+        })
+    })
+}
+
+/// Dossiers dont Windows a refusé la lecture dans le sous-arbre `id`.
+#[tauri::command]
+fn locked_items(state: State<'_, AppState>, id: i64, limit: Option<usize>) -> Cmd<Vec<ItemHit>> {
+    with_tree(&state, |tree| {
+        let id = node_id(tree, id)?;
+        Ok(scanner::locked_items(tree, id, limit.unwrap_or(60).min(500)))
     })
 }
 
@@ -233,6 +266,7 @@ fn node_details(state: State<'_, AppState>, id: i64) -> Cmd<Details> {
                 category: n.category().as_str(),
                 rule: n.rule.key,
                 rule_label: n.rule.label,
+                denied: n.denied,
             },
             files: n.files,
             modified: scanner::modified_of(tree, id),
@@ -365,7 +399,7 @@ fn ai_context(state: State<'_, AppState>, id: i64) -> Cmd<AiContext> {
             }
         }
         let mut extensions: Vec<(String, u64)> = by_ext.into_iter().collect();
-        extensions.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        extensions.sort_unstable_by_key(|(_, size)| std::cmp::Reverse(*size));
         extensions.truncate(8);
 
         let mut parents = scanner::trail_of(tree, id);
@@ -402,6 +436,96 @@ async fn ai_ask(req: ai::AiRequest) -> Cmd<String> {
 #[tauri::command]
 async fn ai_models(provider: String, base_url: String, api_key: String) -> Cmd<Vec<String>> {
     ai::list_models(provider, base_url, api_key).await
+}
+
+// ────────────────────────────── Module Cybersécurité ─────────────────────────
+
+/// Lance l'analyse de sécurité. Émet `security://progress`, `security://finding`
+/// et `security://done`. Interruptible à tout moment par `security_cancel`.
+#[tauri::command]
+async fn security_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    req: security::SecRequest,
+) -> Cmd<security::SecReport> {
+    if state.sec_busy.swap(true, Ordering::SeqCst) {
+        return Err("Une analyse de sécurité est déjà en cours.".into());
+    }
+    state.sec_cancel.store(false, Ordering::SeqCst);
+
+    let cancel = state.sec_cancel.clone();
+    let busy = state.sec_busy.clone();
+    let joined = tauri::async_runtime::spawn_blocking(move || security::run(app, cancel, req)).await;
+
+    // Le drapeau doit retomber même si le fil a paniqué, sinon plus aucune
+    // analyse ne serait possible jusqu'au redémarrage de l'application.
+    busy.store(false, Ordering::SeqCst);
+    joined.map_err(|e| format!("L'analyse de sécurité a échoué : {e}"))
+}
+
+/// Demande l'arrêt de l'analyse en cours. Le jeton est relu dans le walk, entre
+/// chaque contrôle et dans la boucle d'attente des processus fils, qui sont tués.
+#[tauri::command]
+fn security_cancel(state: State<'_, AppState>) {
+    state.sec_cancel.store(true, Ordering::SeqCst);
+}
+
+/// État de Windows Defender seul — affiché à l'ouverture du panneau, avant
+/// même de lancer une analyse.
+#[tauri::command]
+async fn security_status() -> Cmd<security::DefenderStatus> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    tauri::async_runtime::spawn_blocking(move || security::defender_status(&cancel))
+        .await
+        .map_err(|e| format!("Lecture de l'état impossible : {e}"))
+}
+
+/// Le processus tourne-t-il en administrateur ?
+#[tauri::command]
+fn is_elevated() -> bool {
+    security::is_elevated()
+}
+
+/// Redémarre l'application avec une demande d'élévation (invite UAC).
+///
+/// Seul moyen de mesurer les dossiers que Windows refuse à un utilisateur
+/// standard. On passe par `Start-Process -Verb RunAs` : le verbe `runas` est ce
+/// qui déclenche l'invite, et l'utilisateur garde le dernier mot dans la boîte
+/// de dialogue système.
+#[tauri::command]
+fn relaunch_elevated(app: AppHandle) -> Cmd<()> {
+    if security::is_elevated() {
+        return Err("L'application tourne déjà en administrateur.".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Exécutable introuvable : {e}"))?;
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Guillemets simples doublés : c'est l'échappement de PowerShell.
+        let quoted = exe.to_string_lossy().replace('\'', "''");
+        std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!("Start-Process -FilePath '{quoted}' -Verb RunAs"),
+            ])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .spawn()
+            .map_err(|e| format!("Relance impossible : {e}"))?;
+        // On laisse à l'invite UAC le temps d'apparaître avant de disparaître.
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            handle.exit(0);
+        });
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, exe);
+        Err("L'élévation n'est disponible que sous Windows.".into())
+    }
 }
 
 /// Ouvre l'élément avec l'application par défaut.
@@ -530,6 +654,8 @@ pub fn run() {
             start_scan,
             cancel_scan,
             get_node,
+            expand_node,
+            locked_items,
             node_details,
             largest_files,
             find,
@@ -539,6 +665,11 @@ pub fn run() {
             ai_context,
             ai_ask,
             ai_models,
+            security_scan,
+            security_cancel,
+            security_status,
+            is_elevated,
+            relaunch_elevated,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au démarrage de l'application Tauri");

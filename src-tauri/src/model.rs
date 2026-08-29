@@ -48,6 +48,10 @@ pub struct Node {
     /// et chaque nœud porte donc son explication sans coût mémoire.
     pub rule: &'static Rule,
     pub modified: Option<i64>,
+    /// `true` si `read_dir` a été refusé sur ce dossier : sa taille vaut 0 mais
+    /// ne veut rien dire. Sans ce drapeau ces dossiers se noyaient dans le
+    /// pseudo-nœud d'agrégation — d'où les « carrés gris » impossibles à ouvrir.
+    pub denied: bool,
 }
 
 impl Node {
@@ -66,6 +70,8 @@ pub struct Tree {
     pub scanned_dirs: u64,
     pub errors: u64,
     pub duration_ms: u64,
+    /// Dossiers marqués `denied` par `scanner::mark_denied`.
+    pub denied_dirs: u64,
 }
 
 impl Tree {
@@ -138,6 +144,18 @@ pub struct NodeView {
     /// `true` si le nœud a des enfants qui n'ont pas été envoyés (à charger au zoom).
     #[serde(skip_serializing_if = "is_false")]
     pub has_more: bool,
+    /// Dossier illisible (permissions). Le frontend le hachure et propose la
+    /// relance en administrateur au lieu d'afficher un rectangle mort.
+    #[serde(skip_serializing_if = "is_false")]
+    pub denied: bool,
+    /// Sur un pseudo-nœud d'agrégation : identifiant du dossier dont les enfants
+    /// ont été regroupés. C'est lui qui rend le regroupement **cliquable** —
+    /// le frontend rappelle `expand_node(parentId)` pour obtenir le détail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<i64>,
+    /// Nombre d'éléments réellement masqués derrière le regroupement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden_count: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<NodeView>,
 }
@@ -172,6 +190,11 @@ pub struct ScanSummary {
     pub total_bytes: u64,
     pub disk_total: Option<u64>,
     pub disk_free: Option<u64>,
+    /// Dossiers dont le contenu n'a pas pu être lu (permissions Windows).
+    pub denied_dirs: u64,
+    /// Le processus tourne-t-il avec les droits administrateur ? Détermine si
+    /// proposer la relance élevée a un sens.
+    pub elevated: bool,
 }
 
 /// Progression émise pendant le scan (événement `scan://progress`).
@@ -207,6 +230,8 @@ pub struct ItemHit {
     pub category: &'static str,
     pub rule: &'static str,
     pub rule_label: &'static str,
+    #[serde(skip_serializing_if = "is_false")]
+    pub denied: bool,
 }
 
 pub fn display_name(path: &Path) -> String {
