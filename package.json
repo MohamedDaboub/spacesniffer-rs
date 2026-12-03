@@ -2,6 +2,9 @@
   "name": "spacesniffer-rs",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
+  "author": "MohamedDaboub",
+  "repository": "https://github.com/MohamedDaboub/spacesniffer-rs",
   "type": "module",
   "description": "Analyseur d'espace disque (clone SpaceSniffer) — Tauri + Rust + D3.js",
   "scripts": {

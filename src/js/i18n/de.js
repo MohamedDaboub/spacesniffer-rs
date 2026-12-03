@@ -1,0 +1,516 @@
+﻿/** Deutsch. */
+
+export default {
+  units: ["B", "KB", "MB", "GB", "TB", "PB"],
+  decimal: ",",
+
+  "ui.pathPlaceholder": "C:\\ — zu analysierender Ordner",
+  "ui.pathAria": "Zu analysierender Pfad",
+  "ui.scan": "Analysieren",
+  "ui.stop": "Anhalten",
+  "ui.searchPlaceholder": "Datei suchen…",
+  "ui.searchAria": "Suchen",
+  "ui.securityBtn": "Sicherheitsprüfung (Virenschutz & Probleme)",
+  "ui.settingsBtn": "Einstellungen — Sprache, Anzeige, KI-Assistent",
+
+  "ui.up": "Eine Ebene höher (Rücktaste)",
+  "ui.home": "Zurück zum Ausgangspunkt der Analyse",
+  "ui.dirsOnly": "Nur Ordner",
+  "ui.dirsOnlyTitle": "Dateien ausblenden, nur Ordner zeigen",
+  "ui.levels": "Ebenen",
+  "ui.levelsTitle": "Angezeigte Verschachtelungstiefe",
+  "ui.rescan": "Erneut scannen (F5)",
+  "ui.searchClear": "Suche löschen",
+  "ui.inspector": "Inspektor",
+  "ui.sidebarToggle": "Rechtes Panel ein-/ausblenden",
+  "ui.sidebarMore": "Panel vergrößern (mehr Details)",
+  "ui.sidebarLess": "Panel verkleinern (kompakt)",
+  "ui.sidebarHide": "Panel schließen",
+  "ui.sidebarResize": "Ziehen zum Ändern der Breite",
+  "details.exactBytes": "Exakte Bytes",
+  "details.ruleId": "Regel-ID",
+  "details.copy": "Pfad kopieren",
+  "legend.filterHint": "Zum Filtern klicken",
+  "legend.filterClear": "Alle anzeigen",
+
+  "welcome.title": "Wohin ist Ihr Speicherplatz verschwunden?",
+  "welcome.lead":
+    "Wählen Sie ein Laufwerk: Jede Datei wird zu einem Rechteck, dessen Fläche ihrer Größe entspricht und dessen Farbe zeigt, wie riskant das Löschen wäre.",
+  "welcome.noDrives": "Kein Laufwerk erkannt — geben Sie oben einen Pfad ein.",
+  "welcome.free": "{free} frei von {total}",
+
+  "scan.title": "Analyse läuft…",
+  "scan.titleLive": "Analyse läuft — die Karte füllt sich",
+  "scan.files": "Dateien",
+  "scan.dirs": "Ordner",
+  "scan.bytes": "bisher",
+  "scan.stop": "Analyse anhalten",
+  "scan.liveHint":
+    "Die Karte wird mit jeder Momentaufnahme genauer. Navigierbar ist sie, sobald die Analyse fertig ist.",
+  "error.title": "Analyse nicht möglich",
+  "error.back": "Zurück",
+
+  "details.title": "Details",
+  "details.empty":
+    "Fahren Sie über ein Rechteck oder klicken Sie darauf, um die Angaben zur Datei zu sehen.",
+  "details.open": "Öffnen",
+  "details.reveal": "Explorer",
+  "details.trash": "Papierkorb",
+  "details.size": "Größe",
+  "details.type": "Typ",
+  "details.dir": "Ordner",
+  "details.file": "Datei",
+  "details.content": "Inhalt",
+  "details.fileCount": "{n} Dateien",
+  "details.shareParent": "Anteil am übergeordneten Ordner",
+  "details.shareScan": "Anteil an der Analyse",
+  "details.modified": "Geändert",
+
+  "ai.title": "Assistent",
+  "ai.settingsLink": "Einstellungen",
+  "ai.empty": "Wählen Sie ein Element aus und fragen Sie, ob Sie es löschen dürfen.",
+  "ai.placeholder": "Weitere Frage stellen…",
+  "ai.aria": "Frage an den Assistenten",
+  "ai.send": "Senden",
+  "ai.loading": "Wird ausgewertet…",
+  "ai.notConfigured":
+    "Kein Modell eingerichtet. Öffnen Sie die Einstellungen, um Ollama (lokal), Open WebUI oder einen API-Schlüssel anzubinden.",
+  "ai.notReady": "Assistent nicht eingerichtet — wählen Sie in den Einstellungen ein Modell.",
+  "ai.prompt1": "Darf ich das löschen?",
+  "ai.prompt2": "Wofür ist das da?",
+  "ai.prompt3": "Wie gebe ich diesen Platz frei?",
+  "ai.todo": "Zu tun",
+  "ai.safer": "Sicherere Methode",
+  "ai.freeform": "Freie Antwort des Modells",
+  "ai.meta":
+    "{question} — Antwort von {model} ({provider}). Ein Modell kann sich irren: Maßgeblich bleibt das Urteil der Regel-Engine.",
+  "ai.answerLang": "Schreibe auf Deutsch, ohne unnötigen Fachjargon.",
+  "verdict.safe": "Gefahrlos löschbar",
+  "verdict.caution": "Löschbar, aber mit einem Preis",
+  "verdict.danger": "Nicht löschen",
+  "verdict.unknown": "Nicht entscheidbar",
+
+  "locked.title": "Nicht lesbare Ordner",
+  "locked.leadSome":
+    "Windows hat das Lesen von {n} Ordner(n) hier verweigert. Ihr Inhalt wird nicht gemessen: Sie zählen auf der Karte als 0 Byte.",
+  "locked.leadNone": "Kein blockierter Ordner in dieser Ansicht — {n} in der gesamten Analyse.",
+  "locked.blocked": "blockiert",
+  "locked.elevate": "Als Administrator neu starten",
+  "locked.confirm":
+    "SpaceSniffer RS mit Administratorrechten neu starten?\n\nWindows zeigt seine Zustimmungsabfrage (UAC). Die laufende Analyse geht verloren und muss erneut gestartet werden, dafür werden die geschützten Ordner messbar.",
+
+  "legend.title": "Farbcode",
+  "legend.danger": "Kritisches System",
+  "legend.dangerDesc": "Windows, System32, WinSxS, Treiber, .dll, .sys — nicht anfassen",
+  "legend.caution": "Programme & Daten",
+  "legend.cautionDesc":
+    "Program Files, AppData\\Roaming, Spiele, .exe — sauber deinstallieren",
+  "legend.safe": "Temporäres & Caches",
+  "legend.safeDesc": "Temp, Browser-Caches, node_modules, Protokolle — gefahrlos löschbar",
+  "legend.neutral": "Gewöhnliche Dateien",
+  "legend.neutralDesc": "Dokumente, Medien, Quellcode — nach Ihrem Ermessen",
+
+  "list.largest": "Größte Dateien",
+  "list.results": "Treffer — {n}",
+  "list.emptyZone": "Keine Datei in diesem Bereich.",
+  "list.noMatch": "Keine Übereinstimmung.",
+
+  "status.noScan": "Keine Analyse",
+  "status.analyzed": "{size} analysiert",
+  "status.counts": "{files} Dateien · {dirs} Ordner · {time}",
+  "status.errors": "{n} Lesefehler",
+  "status.denied": "{n} blockierte Ordner",
+  "status.disk": "{free} frei / {total}",
+
+  "map.aria": "Proportionale Karte des Speicherplatzes",
+  "map.aggregate": "… {n} kleinere Elemente",
+  "map.lumped": "({n} Dateien)",
+  "map.lumpedLabel": "Von „Nur Ordner“ ausgeblendete Dateien",
+  "tip.grouped": "Zusammengefasste Elemente",
+  "tip.weight": "Gesamtgröße",
+  "tip.share": "Anteil an der Ansicht",
+  "tip.files": "Dateien",
+  "tip.rule": "Regel",
+  "tip.hintFilter": "Von „Nur Ordner“ ausgeblendet",
+  "tip.hintOpen": "Klicken, um die Details anzuzeigen",
+  "tip.hintTooSmall": "Zu klein, um einzeln gezeichnet zu werden",
+
+  "ctx.ask": "Den Assistenten fragen",
+  "ctx.zoom": "In diesen Ordner hineinzoomen",
+  "ctx.open": "Öffnen",
+  "ctx.reveal": "Im Explorer anzeigen",
+  "ctx.copy": "Pfad kopieren",
+  "ctx.trash": "In den Papierkorb verschieben…",
+
+  "toast.pickFolder": "Geben Sie einen zu analysierenden Ordner an.",
+  "toast.demo": "Demomodus: simulierter Baum (das Rust-Backend ist nicht geladen).",
+  "toast.copied": "Pfad kopiert.",
+  "toast.copyFailed": "Kopieren nicht möglich.",
+  "toast.uncheckDirsOnly": "Deaktivieren Sie „Nur Ordner“, um diese Dateien wiederzusehen.",
+  "toast.tooSmall":
+    "{n} Elemente sind zu klein zum Zeichnen — sehen Sie unter „Größte Dateien“ nach oder zoomen Sie in den Ordner.",
+  "toast.expanded": "Detailansicht: {n} zuvor zusammengefasste(s) Element(e) werden jetzt gezeigt.",
+  "toast.trashed": "{size} in den Papierkorb verschoben.",
+  "toast.synced": "Karte aktualisiert: {n} gelöschte(s) Element(e) ({size} freigegeben).",
+  "trash.confirm": "In den Papierkorb verschieben:\n{path}\n({size}){warn}",
+  "trash.warnDanger":
+    "\n\n⚠ Dieses Element gilt als „kritisches System“. Es zu löschen kann Windows instabil machen.",
+  "trash.warnCaution":
+    "\n\n⚠ Dieses Element gehört zu einem installierten Programm. Deinstallieren Sie es besser regulär.",
+
+  "set.title": "Einstellungen",
+  "set.close": "Schließen",
+  "set.save": "Speichern",
+  "set.tabDisplay": "Anzeige",
+  "set.tabScan": "Analyse",
+  "set.depthLabel": "Standard-Tiefe",
+  "set.depthNote": "Anzahl der angezeigten Verschachtelungsebenen nach dem Scan.",
+  "set.dirsOnlyDefault": "Standardmäßig nur Ordner anzeigen",
+  "set.animations": "Flüssige Zoom-Animationen",
+  "set.threadsLabel": "Laufwerks-Parallelität",
+  "set.threadsAuto": "Automatisch (empfohlen)",
+  "set.threadsEco": "Sparsam (4 Threads)",
+  "set.threadsFast": "Schnell (8 Threads)",
+  "set.threadsTurbo": "Turbo (16 Threads — NVMe-SSD)",
+  "set.threadsNote": "Mehr Threads beschleunigen NVMe-SSDs; Sparsam schont mechanische Festplatten.",
+  "set.fastScan": "Schnellmodus (Prüfung gesperrter Ordner überspringen)",
+  "set.fastScanNote": "Überspringt den zweiten Durchlauf leerer Ordner: deutlich schneller auf C:\\.",
+  "set.skipHidden": "Versteckte Dateien und Ordner ignorieren",
+  "set.excludesLabel": "Ausgeschlossene Ordner",
+  "set.excludesNote": "Kommagetrennte Namen (z. B. node_modules, .git).",
+  "set.savedScan": "Analyseeinstellungen gespeichert.",
+  "set.tabAssistant": "KI-Assistent",
+  "set.langLabel": "Sprache der Oberfläche",
+  "set.langNote":
+    "Wird sofort angewendet, ohne Neustart. Die Bezeichnungen der Regel-Engine folgen ebenfalls.",
+  "set.modeLabel": "Anzeige während der Analyse",
+  "set.modeNote":
+    "Bei einer ganzen Festplatte dauert der Durchlauf mehrere Minuten: Diese Einstellung entscheidet, ob Sie dabei zusehen oder auf das Ergebnis warten.",
+  "set.modeLive": "Fortlaufend — die Karte entsteht während der Analyse",
+  "set.modeLiveDesc":
+    "Wie im ursprünglichen SpaceSniffer: Die Rechtecke erscheinen und wachsen im Verlauf des Durchgangs. Etwas mehr Arbeit für den Rechner, und die angezeigten Größen bleiben bis zum Schluss vorläufig.",
+  "set.modeFinal": "Am Ende — alles erscheint auf einmal",
+  "set.modeFinalDesc":
+    "Die Analyse läuft hinter einer Fortschrittsanzeige, danach erscheint die vollständige Karte in einem Zug. Der Durchlauf ist etwas schneller, und vor Ihren Augen bewegt sich nichts.",
+  "set.aiLead":
+    "Der Assistent erhält das Datenblatt des ausgewählten Elements — Pfad, Größe, tatsächlicher Inhalt, Urteil der Regel-Engine — und antwortet in der Sprache der Oberfläche.",
+  "set.provider": "KI-Modul",
+  "set.url": "Adresse des Dienstes",
+  "set.model": "Modell",
+  "set.detect": "Erkennen",
+  "set.key": "API-Schlüssel",
+  "set.keyPlaceholder": "sk-…",
+  "set.keyNote":
+    "Wird lokal im Speicher der Anwendung abgelegt. Er geht nirgendwo anders hin als zum gewählten Dienst.",
+  "set.keyOptionalNote":
+    "Lokal optional. Erforderlich, wenn Ihr Server hinter einer Authentifizierung steht (Proxy, Open WebUI, Cloudflare Access).",
+  "set.test": "Verbindung testen",
+  "set.modelHintKey": "Geben Sie eine Modellkennung ein oder klicken Sie auf Erkennen.",
+  "set.modelHintLocal": "„Erkennen“ listet die auf diesem Dienst verfügbaren Modelle auf.",
+  "set.statusQuery": "Dienst wird abgefragt…",
+  "set.statusNoModel": "Der Dienst antwortet, nennt aber kein Modell.",
+  "set.statusDetected": "{n} Modell(e) erkannt.",
+  "set.statusIncomplete":
+    "Geben Sie mindestens eine Adresse, ein Modell und — falls nötig — einen Schlüssel an.",
+  "set.statusTesting": "Testanfrage wird gesendet…",
+  "set.statusOk": "Verbindung steht. Antwort: „{reply}“",
+  "set.savedDisplay": "Anzeigeeinstellungen gespeichert.",
+  "set.savedReady": "Assistent bereit: {model} ({provider}).",
+  "set.savedPartial": "Einstellungen gespeichert, die Assistenten-Konfiguration ist aber unvollständig.",
+
+  "prov.gemini.note":
+    "Schnell und mit großzügigem Gratiskontingent. Der Schlüssel ist in einer Minute im Google AI Studio erstellt.",
+  "prov.gemini.docs":
+    "Schlüssel über aistudio.google.com/apikey. „Erkennen“ listet die für Ihren Schlüssel freigegebenen Modelle auf.",
+  "prov.deepseek.note":
+    "OpenAI-kompatible API zu sehr niedrigem Preis. „deepseek-chat“ reicht hier bei Weitem.",
+  "prov.deepseek.docs": "Schlüssel im Format sk-… von platform.deepseek.com.",
+  "prov.ollama.note":
+    "Nichts verlässt den Rechner. Sie starten es selbst mit „ollama serve“ und „ollama pull llama3.2“: Die Anwendung installiert es nicht.",
+  "prov.ollama.docs":
+    "Empfohlene Modelle: llama3.2, qwen2.5:7b, mistral-nemo. Läuft Ihr Ollama auf einem geschützten Server, tragen Sie dessen Adresse und Schlüssel ein.",
+  "prov.openwebui.note":
+    "Für ein Ollama, das auf einem Server läuft und über Open WebUI bereitsteht: Die Anwendung spricht mit der Oberfläche, die an das Modell weiterreicht.",
+  "prov.openwebui.docs":
+    "Adresse der Instanz (standardmäßig Port 3000). Persönlicher Schlüssel unter Einstellungen > Konto > API-Schlüssel in Open WebUI.",
+  "prov.anthropic.note":
+    "Der Schlüssel liegt im Klartext im lokalen Profil der Anwendung, wie jede andere Einstellung auch.",
+  "prov.anthropic.docs": "Schlüssel im Format sk-ant-…",
+  "prov.openai.note":
+    "Funktioniert mit jedem Server, der /v1/chat/completions bereitstellt (LM Studio, vLLM, Groq, OpenRouter…).",
+  "prov.openai.docs": "Für LM Studio: http://localhost:1234 — der Schlüssel ist dort optional.",
+  "prov.group.engines": "Module",
+  "prov.group.self": "Selbst gehosteter Server",
+  "prov.group.other": "Weitere kompatible Dienste",
+
+  "sec.title": "Sicherheitsprüfung",
+  "sec.lead":
+    "Drei einander ergänzende Verfahren: der Zustand und die native Engine von <b>Windows Defender</b>, <b>Heuristiken</b>, die aufspüren, was eine Signatur nicht sieht (doppelte Erweiterung, getarnte ausführbare Datei, umgedrehter Name), und eine <b>Konfigurationsprüfung</b> — Echtzeitschutz, Firewall, <code>hosts</code>-Datei, Autostart, Berechtigungen. Nur lesend: Es wird nichts gelöscht oder verändert.",
+  "sec.full": "Den ganzen PC prüfen",
+  "sec.pathPlaceholder": "Pfad des zu prüfenden Ordners",
+  "sec.pathAria": "Zu prüfender Ordner",
+  "sec.pathBtn": "Diesen Ordner prüfen",
+  "sec.stop": "Stopp",
+  "sec.optDefender": "Windows-Defender-Engine",
+  "sec.optDefenderTitle": "Steuert MpCmdRun.exe, die Prüf-Engine von Windows Defender",
+  "sec.optDeep": "Gründlich (sehr lang)",
+  "sec.optDeepTitle": "Vollständige statt schneller Prüfung — mehrere Stunden",
+  "sec.optSystem": "Systemprüfungen",
+  "sec.optSystemTitle": "Registrierung, Firewall, hosts, PATH-Berechtigungen, Dienstpfade",
+  "sec.prep": "Vorbereitung…",
+  "sec.loadingState": "Schutzstatus wird gelesen…",
+  "sec.stateUnavailable": "Status von Windows Defender nicht verfügbar.",
+  "sec.realtime": "Echtzeitschutz",
+  "sec.tamper": "Manipulationsschutz",
+  "sec.signatures": "Signaturen",
+  "sec.signaturesUnknown": "unbekannt",
+  "sec.lastQuick": "Letzte Schnellprüfung",
+  "sec.firewallOff": "Firewall deaktiviert",
+  "sec.on": "aktiviert",
+  "sec.off": "deaktiviert",
+  "sec.offLoud": "DEAKTIVIERT",
+  "sec.unknown": "unbekannt",
+  "sec.days": "{n} T",
+  "sec.pillActive": "Schutz aktiv",
+  "sec.pillInactive": "Schutz inaktiv",
+  "sec.pillPartial": "Teilstatus",
+  "sec.riskZones": "Risikobereiche des Systems",
+  "sec.stopping": "Wird angehalten…",
+  "sec.running": "Prüfung…",
+  "sec.step": "Schritt {step}/{steps} · {n} Dateien",
+  "sec.pickFolder": "Geben Sie den zu prüfenden Ordner an.",
+  "sec.busyClose": "Prüfung läuft — mit „Stopp“ abbrechen.",
+  "sec.critical": "Kritisch",
+  "sec.high": "Hoch",
+  "sec.medium": "Mittel",
+  "sec.low": "Gering",
+  "sec.info": "Info",
+  "sec.all": "Alles",
+  "sec.emptyCat": "Kein Befund in dieser Kategorie.",
+  "sec.whatToDo": "Was tun",
+  "sec.control": "Prüfung: {label} ({key})",
+  "sec.reveal": "Explorer",
+  "sec.copyPath": "Pfad kopieren",
+  "sec.cancelledTitle": "Prüfung abgebrochen",
+  "sec.cancelledDesc": "Die Ergebnisse unten sind unvollständig.",
+  "sec.cleanTitle": "Nichts zu beanstanden",
+  "sec.cleanDesc": "Im geprüften Bereich wurde keine Auffälligkeit gefunden.",
+  "sec.foundTitle": "{n} Befund(e)",
+  "sec.badDesc": "Mindestens ein Punkt verlangt sofortiges Handeln.",
+  "sec.warnDesc": "Nichts Kritisches, aber einige Punkte gehören abgesichert.",
+  "sec.meta": "{files} Dateien durchlaufen · {hashes} Prüfsummen berechnet · {time}",
+  "sec.admin": "Administratorrechte",
+  "sec.userRights": "Benutzerrechte",
+  "sec.scope": "Umfang: {targets}",
+  "sec.notesTitle": "Reichweite der Prüfung",
+  "sec.langNote":
+    "Die folgenden Befunde sind auf Französisch verfasst: Sie stammen aus der Prüf-Engine und sind noch nicht übersetzt.",
+
+  "cat.danger": "Kritisches System",
+  "cat.caution": "Programm",
+  "cat.safe": "Temporär / Cache",
+  "cat.neutral": "Gewöhnliche Datei",
+
+  rules: {
+    win_root: [
+      "Windows-Ordner",
+      "Das Herz des Betriebssystems. Hier wird nichts von Hand gelöscht: Nutzen Sie die Datenträgerbereinigung oder die Speicheroptimierung.",
+    ],
+    win_system32: [
+      "System32 / SysWOW64",
+      "Systembibliotheken und -programme. Eine einzige gelöschte Datei hier kann den Start von Windows verhindern.",
+    ],
+    win_sxs: [
+      "WinSxS — Komponentenspeicher",
+      "Enthält alle Versionen der Windows-Komponenten, auch jene, die das Deinstallieren eines Updates ermöglichen. Die angezeigte Größe täuscht: Die meisten Dateien sind Hardlinks, die schon anderswo gezählt wurden. Bereinigt wird ausschließlich über „DISM /Cleanup-Image /StartComponentCleanup“.",
+    ],
+    win_boot: [
+      "Startdateien",
+      "Bootloader und UEFI/BIOS-Konfiguration. Ohne sie startet der Rechner überhaupt nicht mehr.",
+    ],
+    win_drivers: [
+      "Hardwaretreiber",
+      "Gerätetreiber und ihr Speicher (DriverStore). Deinstalliert wird über den Geräte-Manager, nie durch Löschen von Dateien.",
+    ],
+    win_registry: [
+      "Registrierungsstrukturen",
+      "Registrierung von Windows oder des Benutzerprofils. Eine beschädigte Datei hier, und die Sitzung öffnet sich nicht mehr.",
+    ],
+    win_servicing: [
+      "Servicing / GAC",
+      "Update-Infrastruktur und .NET-Assemblycache. Wird ausschließlich von Windows Update verwaltet.",
+    ],
+    win_fonts: [
+      "Systemschriftarten",
+      "Installierte Schriftarten. Systemschriften zu entfernen zerstört die Darstellung der Oberfläche.",
+    ],
+    win_installer: [
+      "Windows\\Installer",
+      "Oft mehrere Gigabyte und dennoch unantastbar: Diese MSI-Caches werden zum Reparieren, Aktualisieren und Deinstallieren von Software gebraucht. Sie zu löschen macht die Deinstallationsprogramme dauerhaft unbrauchbar.",
+    ],
+    win_recovery: [
+      "Wiederherstellung / Wiederherstellungspunkte",
+      "Wiederherstellungsumgebung und Schattenkopien. Das ist Ihr Sicherheitsnetz: Leeren Sie es über den Computerschutz, nicht von Hand.",
+    ],
+    win_efi: [
+      "EFI-Systempartition",
+      "UEFI-Startpartition. Jede manuelle Änderung macht das System unstartbar.",
+    ],
+    swapfile: [
+      "Virtueller Arbeitsspeicher / Ruhezustand",
+      "pagefile.sys, hiberfil.sys, swapfile.sys: von Windows verwaltet und dauerhaft gesperrt. Um den Platz zurückzubekommen, verkleinern Sie die Auslagerungsdatei oder schalten Sie den Ruhezustand ab („powercfg /h off“).",
+    ],
+    ext_system: [
+      "Systemkomponente",
+      "Bibliothek, Treiber oder ausführbares Modul, von dem eine Software oder Windows selbst abhängt.",
+    ],
+    security: [
+      "Sicherheit / Virenschutz",
+      "Definitionen und Schutzmodul. Sie zu löschen lässt den Rechner schutzlos zurück (und Windows stellt sie sofort wieder her).",
+    ],
+    access_denied: [
+      "Zugriff verweigert",
+      "Windows hat das Lesen dieses Ordners verweigert: Sein Inhalt konnte nicht gemessen werden, die angezeigte Größe (0 Byte) ist also falsch. Normal ist das bei „System Volume Information“, dem „$Recycle.Bin“ eines anderen Benutzers oder benachbarten Profilen. Starten Sie die Analyse als Administrator, um ihn zu messen, oder öffnen Sie ihn im Explorer.",
+    ],
+    program_files: [
+      "Installiertes Programm",
+      "Gehört zu installierter Software. Gehen Sie über „Apps & Features“: Löschen von Hand hinterlässt ein halb installiertes Programm und ein kaputtes Deinstallationsprogramm.",
+    ],
+    programdata: [
+      "Programmdaten",
+      "Zwischen Benutzern geteilte Daten (Lizenzen, Datenbanken, Konfigurationen). Löschen kann die Software zurücksetzen oder deaktivieren.",
+    ],
+    windowsapps: [
+      "Apps aus dem Microsoft Store",
+      "Store-Apps, durch strenge Berechtigungen geschützt. Deinstallieren Sie sie über Einstellungen > Apps.",
+    ],
+    appdata_roaming: [
+      "Anwendungsprofil",
+      "Einstellungen, Konten und lokale Daten Ihrer Anwendungen — kein Cache. Löschen heißt, die Konfiguration (und manchmal die Daten) der Software zu verlieren.",
+    ],
+    package_cache: [
+      "Installer-Cache",
+      "Kopien der Installationsprogramme, aufbewahrt für Reparatur und Update. Im Notfall löschbar, aber Reparaturen verlangen dann das Originalmedium.",
+    ],
+    game_library: [
+      "Spielebibliothek",
+      "Installierte Spiele — oft der größte Posten der Festplatte. Deinstallieren Sie über den Launcher (Steam, Epic…), um die Spielstände zu behalten.",
+    ],
+    vm_image: [
+      "Abbild einer virtuellen Maschine / eines Containers",
+      "Virtuelle Festplatte (VM, WSL, Docker). Riesig und löschbar, aber der gesamte Inhalt der virtuellen Maschine geht mit.",
+    ],
+    mail_store: [
+      "E-Mail-Archiv",
+      "Lokales Postfach (Outlook .pst/.ost). Es enthält Ihre Mails: archivieren, nicht löschen.",
+    ],
+    ext_executable: [
+      "Ausführbare Datei oder Installer",
+      "Programm oder Installationspaket. Kein Risiko fürs System, aber Sie verlieren die Software oder die Möglichkeit, sie offline neu zu installieren.",
+    ],
+    sync_cloud: [
+      "Synchronisierter Ordner",
+      "Mit einer Cloud synchronisiert (OneDrive, Dropbox, Google Drive): Eine lokale Löschung wirkt sich auf all Ihre Geräte aus.",
+    ],
+    temp_dir: [
+      "Temporärer Ordner",
+      "Arbeitsdateien, die Anwendungen aufzuräumen vergessen. Bei ruhendem Rechner gefahrlos zu leeren.",
+    ],
+    browser_cache: [
+      "Browser-Cache",
+      "Zwischengespeicherte Seiten und Bilder. Das Löschen betrifft weder Passwörter noch Verlauf: Websites laden beim ersten Mal nur etwas langsamer.",
+    ],
+    shader_cache: [
+      "Shader-/GPU-Cache",
+      "Vom Grafiktreiber oder der Spiel-Engine vorkompilierte Shader. Werden automatisch neu erzeugt, um den Preis einiger Ruckler beim ersten Mal.",
+    ],
+    pkg_cache: [
+      "Cache des Paketmanagers",
+      "Von npm, pip, cargo, NuGet, Gradle… heruntergeladene Archive. Werden bei Bedarf erneut geladen. Oft mehrere Gigabyte, sofort zurückzugewinnen.",
+    ],
+    build_output: [
+      "Build-Artefakte",
+      "Build-Ausgabe, die ein einfaches Neukompilieren wiederherstellt (target, build, dist, obj…). Die größte Platzreserve eines Entwicklerrechners.",
+    ],
+    node_modules: [
+      "node_modules-Abhängigkeiten",
+      "Wird von „npm install“ vollständig neu aufgebaut. Tausende winziger Dateien, die nichts wert sind, sobald das Projekt ruht.",
+    ],
+    logs: [
+      "Protokolle",
+      "Ausführungsspuren. Nützlich für die Diagnose eines frischen Zwischenfalls, nach ein paar Tagen wertlos.",
+    ],
+    crash_dump: [
+      "Absturzbericht",
+      "Speicherabbild eines Absturzes — mehrere hundert MB pro Stück. Nur für eine Diagnose im Moment des Absturzes brauchbar.",
+    ],
+    win_update_cache: [
+      "Cache von Windows Update",
+      "Bereits installierte Updatepakete, aufbewahrt für die Verteilung im lokalen Netz. Windows legt sie bei Bedarf neu an.",
+    ],
+    prefetch: [
+      "Prefetch / SuperFetch",
+      "Startstatistiken der Anwendungen. Gefahrlos zu leeren: Windows baut sie in wenigen Starts wieder auf.",
+    ],
+    recycle_bin: [
+      "Papierkorb",
+      "Bereits gelöschte Dateien, die noch Platz belegen. Leeren Sie den Papierkorb, um den Platz endgültig zurückzubekommen.",
+    ],
+    windows_old: [
+      "Frühere Windows-Installation",
+      "Kopie der vorherigen Installation, nach einem Upgrade aufbewahrt. Oft 15 bis 30 GB. Über die Datenträgerbereinigung entfernen („Vorherige Windows-Installationen“) — dann ist aber die Rückkehr zur alten Version verloren.",
+    ],
+    thumbnails: [
+      "Miniaturansichten und Symbole",
+      "Vorschaubilder des Explorers. Werden beim nächsten Öffnen der Ordner sofort neu erzeugt.",
+    ],
+    setup_logs: [
+      "Windows-Setup-Protokolle",
+      "Spuren der Upgrades (Panther, inf, DISM). Ohne Nutzen, sobald die Installation geglückt ist.",
+    ],
+    error_report: [
+      "Windows-Fehlerberichte",
+      "WER-Warteschlange auf dem Weg zu Microsoft. Lokal ohne Wert.",
+    ],
+    download_cache: [
+      "Abgebrochener Download",
+      "Bruchstück eines aufgegebenen Downloads. So wie es ist unbrauchbar.",
+    ],
+    temp_file: [
+      "Temporäre Datei",
+      "Arbeitsdatei (.tmp, .temp), die eine Anwendung zurückgelassen hat.",
+    ],
+    backup_file: [
+      "Automatische Sicherungskopie",
+      "Duplikat (.bak, .old), vor einer Änderung angelegt. Nur behalten, wenn das Original verloren ging.",
+    ],
+    office_lock: [
+      "Office-Sperrdatei",
+      "Geisterdatei (~$…), die ein abrupt geschlossenes Office-Dokument hinterlassen hat.",
+    ],
+    user_data: [
+      "Persönliche Daten",
+      "Ihre Dokumente. Nichts stellt sie wieder her: Vergewissern Sie sich, dass eine Sicherung existiert, bevor Sie hier irgendetwas anfassen.",
+    ],
+    downloads: [
+      "Downloads",
+      "Die klassische Rumpelkammer. Fast alles lässt sich erneut herunterladen, aber sehen Sie vorher hinein: Hier bleibt Wichtiges liegen.",
+    ],
+    media: [
+      "Foto, Video oder Audio",
+      "Mediendatei. Das typische Schwergewicht einer privaten Festplatte — aussortieren oder auf eine externe Platte auslagern.",
+    ],
+    document: ["Dokument", "Office-Dokument oder PDF."],
+    archive: [
+      "Archiv oder Datenträgerabbild",
+      "Archiv (.zip, .7z) oder Abbild (.iso). Oft ein komprimiertes Duplikat von Daten, die anderswo längst entpackt sind.",
+    ],
+    source_code: [
+      "Quellcode",
+      "Codedatei. Leicht und normalerweise in einem Git-Repository versioniert.",
+    ],
+    folder: ["Ordner", "Ordner ohne Besonderheit: Entscheidend ist sein Inhalt."],
+    file: ["Gewöhnliche Datei", "Keine Regel greift — Sie entscheiden, oder fragen Sie den Assistenten."],
+    aggregate: ["Zusammenfassung", "Elemente, die zu klein sind, um einzeln gezeichnet zu werden."],
+  },
+};

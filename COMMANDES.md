@@ -84,13 +84,25 @@ Résultats :
 | Exécutable | `src-tauri/target/release/spacesniffer-rs.exe` |
 | Installeur MSI | `src-tauri/target/release/bundle/msi/` |
 | Installeur NSIS | `src-tauri/target/release/bundle/nsis/` |
-| Build de debug | `src-tauri/target/debug/` |
+| Build de debug | `src-tauri/target/debug/` (absent tant qu'on n'a pas lancé `npm run dev`) |
 
 Pour ne produire qu'un seul format :
 
 ```bash
 npm run tauri -- build --bundles nsis
 ```
+
+### Récupérer de la place
+
+`target/debug` atteint facilement **9 Go** après quelques `npm run dev` : c'est du
+cache de compilation, entièrement régénérable. Il se supprime sans rien casser —
+le prochain `npm run dev` le reconstruira (quelques minutes).
+
+```powershell
+Remove-Item src-tauri\target\debug -Recurse -Force
+```
+
+`npm run clean` (`cargo clean`) vide `target` en entier, release comprise.
 
 ---
 
@@ -150,11 +162,35 @@ npm run tauri -- info
 
 ---
 
+## 5 bis. Langue et mode d'affichage
+
+Bouton **engrenage** de la barre du haut, onglet **Affichage**. Les deux réglages
+s'appliquent immédiatement et sont conservés dans `localStorage`, clé
+`spacesniffer.prefs` (le mode) et `spacesniffer.lang` (la langue).
+
+| Réglage | Valeurs | Effet |
+|---|---|---|
+| Langue | français, anglais, espagnol, allemand, italien | Interface, moteur de règles, unités et séparateurs décimaux. Le changement est instantané, sans redémarrage. |
+| Affichage pendant l'analyse | **Progressif** (défaut) / **Différé** | Progressif : la carte se dessine pendant l'exploration, un instantané toutes les 700 ms, la treemap est inerte jusqu'à la fin. Différé : écran de progression, puis la carte complète d'un coup — scan légèrement plus rapide. |
+
+Au premier lancement la langue est déduite de `navigator.languages`, donc de
+Windows ; à défaut, français.
+
+**Ajouter une langue** : copier `src/js/i18n/fr.js` en `src/js/i18n/<code>.js`,
+traduire, puis ajouter `{ code, label }` à `LANGS` dans `src/js/i18n.js`. Toute
+clé oubliée retombe sur le français plutôt que d'afficher un identifiant brut.
+Les constats du module de sécurité restent en français : ils sont rédigés à
+l'exécution par `security.rs`.
+
+---
+
 ## 6. Assistant IA
 
-Le moteur se choisit dans le menu **🧠** de la barre du haut : **Gemini**,
-**DeepSeek** ou **Ollama** (plus Anthropic et OpenAI dans le second groupe).
-Les réglages vivent dans `localStorage`, clé `spacesniffer.assistant`.
+Le moteur se choisit dans **Réglages ▸ Assistant IA** (bouton engrenage de la
+barre du haut, ou le lien « réglages » du panneau Assistant) : **Google Gemini**,
+**DeepSeek**, **Ollama**, **Open WebUI**, plus Anthropic et OpenAI dans le
+dernier groupe. Les réglages vivent dans `localStorage`, clé
+`spacesniffer.assistant`.
 
 ### Ollama (local — rien ne sort de la machine)
 
@@ -174,7 +210,29 @@ ollama list
 ```
 
 Puis, dans les réglages : adresse `http://localhost:11434`, bouton **Détecter**
-pour lister les modèles installés, **Tester la connexion** pour valider.
+pour lister les modèles installés, **Tester la connexion** pour valider. Le champ
+**Clé API** reste vide en local.
+
+### Ollama hébergé sur un serveur
+
+Un Ollama local n'authentifie rien, un Ollama hébergé si. Deux cas :
+
+| Situation | Fournisseur à choisir | Adresse | Clé |
+|---|---|---|---|
+| API Ollama exposée directement, derrière un proxy qui exige un jeton | **Ollama** | `https://ollama.mon-serveur.tld` | le jeton `Bearer` du proxy |
+| Ollama exposé par **Open WebUI** | **Open WebUI** | `http://mon-serveur:3000` | clé personnelle Open WebUI |
+
+La clé Open WebUI se crée dans son interface : *Paramètres ▸ Compte ▸ Clés API*.
+L'application vise alors ses points d'entrée compatibles OpenAI
+(`/api/chat/completions` pour la question, `/api/models` pour « Détecter »), et
+la liste renvoyée couvre **tous** les modèles servis par l'instance — y compris
+ceux relayés vers d'autres fournisseurs.
+
+Vérifier le serveur depuis la machine cliente avant de configurer l'application :
+
+```powershell
+curl.exe -H "Authorization: Bearer VOTRE_CLE" http://mon-serveur:3000/api/models
+```
 
 ### Gemini et DeepSeek
 

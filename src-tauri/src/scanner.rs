@@ -7,12 +7,40 @@
 //!   - de cumuler les tailles en une seule passe inversée sur l'arena.
 
 use std::collections::{HashMap, VecDeque};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
 use jwalk::{Parallelism, WalkDirGeneric};
+
+/// Hasher rapide (style FxHash) pour éviter le coût SipHash sur des millions de `PathBuf`.
+#[derive(Default)]
+struct FxHasher(u64);
+
+impl Hasher for FxHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        const K: u64 = 0x517c_c1b7_2722_0a95;
+        let mut h = self.0;
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            let v = u64::from_ne_bytes(c.try_into().unwrap());
+            h = (h.rotate_left(5) ^ v).wrapping_mul(K);
+        }
+        for &b in chunks.remainder() {
+            h = (h.rotate_left(5) ^ b as u64).wrapping_mul(K);
+        }
+        self.0 = h;
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 use crate::model::{Crumb, ItemHit, Node, NodeView, Tree};
 use crate::rules;
@@ -72,10 +100,68 @@ impl ViewOpts {
     }
 }
 
-/// Lance le scan. `on_progress` est appelé périodiquement (jamais à chaque fichier).
-pub fn scan<F>(root: &Path, cancel: Arc<AtomicBool>, mut on_progress: F) -> Result<Tree, String>
+/// Réglages du scan choisis par l'utilisateur dans les préférences.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScanOpts {
+    /// Dessiner la carte **pendant** l'exploration, comme le SpaceSniffer
+    /// d'origine, au lieu de n'afficher le résultat qu'à la fin.
+    pub live: bool,
+    /// Intervalle minimum entre deux instantanés envoyés au frontend.
+    pub snapshot_ms: u64,
+    /// Nombre de threads Rayon (0 = automatique selon le CPU).
+    pub threads: usize,
+    /// Ignorer les fichiers/dossiers cachés.
+    pub skip_hidden: bool,
+    /// Ignorer la passe finale de détection des dossiers bloqués (plus rapide).
+    pub skip_denied_probe: bool,
+    /// Noms de dossiers/fichiers à exclure du scan (comparaison insensible à la casse).
+    pub excludes: Vec<String>,
+}
+
+impl Default for ScanOpts {
+    fn default() -> Self {
+        Self {
+            live: false,
+            snapshot_ms: 700,
+            threads: 0,
+            skip_hidden: false,
+            skip_denied_probe: false,
+            excludes: Vec::new(),
+        }
+    }
+}
+
+/// Vue envoyée pendant un scan progressif.
+///
+/// Volontairement plus légère que la vue finale : elle est reconstruite une fois
+/// par seconde environ, et la webview doit la redessiner entre deux instantanés.
+pub fn live_opts() -> ViewOpts {
+    ViewOpts {
+        max_depth: 4,
+        max_children: 60,
+        min_children: 10,
+        min_ratio: 0.0015,
+        max_nodes: 3_500,
+        expandable: false,
+    }
+}
+
+/// Lance le scan.
+///
+/// `on_progress` est appelé périodiquement (jamais à chaque fichier).
+/// `on_snapshot` ne l'est qu'en mode progressif : il reçoit l'arbre **en cours de
+/// construction**, dont les tailles sont déjà cumulées (voir plus bas).
+pub fn scan<F, S>(
+    root: &Path,
+    cancel: Arc<AtomicBool>,
+    opts: ScanOpts,
+    mut on_progress: F,
+    mut on_snapshot: S,
+) -> Result<Tree, String>
 where
     F: FnMut(u64, u64, u64, &Path),
+    S: FnMut(&Tree),
 {
     let meta = std::fs::metadata(root)
         .map_err(|e| format!("Impossible d'ouvrir « {} » : {}", root.display(), e))?;
@@ -85,11 +171,19 @@ where
 
     let started = Instant::now();
     let cancel_walk = cancel.clone();
+    let excludes: Arc<Vec<String>> = Arc::new(
+        opts.excludes
+            .iter()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    );
+    let excludes_walk = excludes.clone();
 
     let walker = Walk::new(root)
-        .skip_hidden(false)
+        .skip_hidden(opts.skip_hidden)
         .follow_links(false)
-        .parallelism(Parallelism::RayonNewPool(0))
+        .parallelism(Parallelism::RayonNewPool(opts.threads))
         .process_read_dir(move |_depth, _dir, _state, children| {
             if cancel_walk.load(Ordering::Relaxed) {
                 children.clear();
@@ -98,7 +192,18 @@ where
             // Les points de reparse (jonctions, liens symboliques) sont ignorés :
             // ils feraient compter deux fois les mêmes octets, voire boucler.
             children.retain(|c| match c {
-                Ok(e) => !e.file_type().is_symlink(),
+                Ok(e) => {
+                    if e.file_type().is_symlink() {
+                        return false;
+                    }
+                    if !excludes_walk.is_empty() {
+                        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                        if excludes_walk.iter().any(|ex| ex == &name) {
+                            return false;
+                        }
+                    }
+                    true
+                }
                 Err(_) => true,
             });
             // La lecture des métadonnées se fait ici : ce closure tourne sur le
@@ -119,13 +224,26 @@ where
             }
         });
 
-    let mut nodes: Vec<Node> = Vec::with_capacity(64 * 1024);
-    let mut dir_index: HashMap<PathBuf, u32> = HashMap::with_capacity(16 * 1024);
+    // L'arbre est construit *dans* sa structure finale plutôt que dans un `Vec`
+    // séparé : le mode progressif a besoin de pouvoir en tirer une vue à
+    // n'importe quel instant, ce que `build_view` ne sait faire que sur un `Tree`.
+    let mut tree = Tree {
+        nodes: Vec::with_capacity(64 * 1024),
+        root_path: root.to_path_buf(),
+        scanned_files: 0,
+        scanned_dirs: 0,
+        errors: 0,
+        denied_dirs: 0,
+        duration_ms: 0,
+    };
+    let mut dir_index: FastMap<PathBuf, u32> =
+        FastMap::with_capacity_and_hasher(16 * 1024, Default::default());
     let mut scanned_files = 0u64;
     let mut scanned_dirs = 0u64;
     let mut errors = 0u64;
     let mut raw_bytes = 0u64;
     let mut last_tick = Instant::now();
+    let mut last_snap = Instant::now();
 
     for entry in walker {
         if cancel.load(Ordering::Relaxed) {
@@ -143,7 +261,7 @@ where
             let norm = rules::normalize(&entry.path().to_string_lossy());
             let name = crate::model::display_name(&entry.path());
             let rule = rules::root_rule(&norm, &name.to_ascii_lowercase());
-            nodes.push(Node {
+            tree.nodes.push(Node {
                 name,
                 parent: None,
                 children: Vec::new(),
@@ -164,7 +282,7 @@ where
             // Le parent a été filtré (lien symbolique, accès refusé) : on ignore.
             None => continue,
         };
-        let parent_rule = nodes[parent_id as usize].rule;
+        let parent_rule = tree.nodes[parent_id as usize].rule;
         let name = entry.file_name().to_string_lossy().into_owned();
         let name_lower = name.to_ascii_lowercase();
         let is_dir = entry.file_type().is_dir();
@@ -179,8 +297,8 @@ where
             rules::classify_file(&name_lower, parent_rule)
         };
 
-        let id = nodes.len() as u32;
-        nodes.push(Node {
+        let id = tree.nodes.len() as u32;
+        tree.nodes.push(Node {
             name,
             parent: Some(parent_id),
             children: Vec::new(),
@@ -191,7 +309,7 @@ where
             modified: if mtime > 0 { Some(mtime) } else { None },
             denied: false,
         });
-        nodes[parent_id as usize].children.push(id);
+        tree.nodes[parent_id as usize].children.push(id);
 
         if is_dir {
             dir_index.insert(entry.path(), id);
@@ -199,11 +317,32 @@ where
         } else {
             scanned_files += 1;
             raw_bytes += size;
+            // Mode progressif : les tailles doivent être justes **maintenant**,
+            // pas à la fin. On remonte donc la chaîne des parents à chaque
+            // fichier (une dizaine d'incréments) au lieu de faire la passe
+            // inversée finale, qui elle est plus rapide mais arrive trop tard.
+            if opts.live {
+                let mut cur = Some(parent_id);
+                while let Some(p) = cur {
+                    let n = &mut tree.nodes[p as usize];
+                    n.size += size;
+                    n.files += 1;
+                    cur = n.parent;
+                }
+            }
         }
 
-        if last_tick.elapsed().as_millis() >= 120 {
-            last_tick = Instant::now();
-            on_progress(scanned_files, scanned_dirs, raw_bytes, &entry.path());
+        if opts.snapshot_ms == 0 || (scanned_files + scanned_dirs) & 1023 == 0 {
+            if last_tick.elapsed().as_millis() >= 120 {
+                last_tick = Instant::now();
+                on_progress(scanned_files, scanned_dirs, raw_bytes, &entry.path());
+            }
+            if opts.live && last_snap.elapsed().as_millis() >= opts.snapshot_ms as u128 {
+                last_snap = Instant::now();
+                tree.scanned_files = scanned_files;
+                tree.scanned_dirs = scanned_dirs;
+                on_snapshot(&tree);
+            }
         }
     }
 
@@ -213,33 +352,35 @@ where
     if cancel.load(Ordering::Relaxed) {
         return Err("cancelled".into());
     }
-    if nodes.is_empty() {
+    if tree.nodes.is_empty() {
         return Err(format!("Rien de lisible dans « {} ».", root.display()));
     }
 
     // Cumul des tailles : un enfant a toujours un index supérieur à son parent.
-    for i in (1..nodes.len()).rev() {
-        let (size, files, parent) = {
-            let n = &nodes[i];
-            (n.size, if n.is_dir { n.files } else { 1 }, n.parent)
-        };
-        if let Some(p) = parent {
-            let pn = &mut nodes[p as usize];
-            pn.size += size;
-            pn.files += files;
+    // En mode progressif il a déjà été fait au fil de l'eau — le refaire ici
+    // doublerait toutes les tailles.
+    if !opts.live {
+        for i in (1..tree.nodes.len()).rev() {
+            let (size, files, parent) = {
+                let n = &tree.nodes[i];
+                (n.size, if n.is_dir { n.files } else { 1 }, n.parent)
+            };
+            if let Some(p) = parent {
+                let pn = &mut tree.nodes[p as usize];
+                pn.size += size;
+                pn.files += files;
+            }
         }
     }
 
-    let mut tree = Tree {
-        nodes,
-        root_path: root.to_path_buf(),
-        scanned_files,
-        scanned_dirs,
-        errors,
-        denied_dirs: 0,
-        duration_ms: 0,
+    tree.scanned_files = scanned_files;
+    tree.scanned_dirs = scanned_dirs;
+    tree.errors = errors;
+    tree.denied_dirs = if opts.skip_denied_probe {
+        0
+    } else {
+        mark_denied(&mut tree, &cancel)
     };
-    tree.denied_dirs = mark_denied(&mut tree, &cancel);
     tree.duration_ms = started.elapsed().as_millis() as u64;
     Ok(tree)
 }
@@ -259,35 +400,55 @@ const MAX_PROBES: usize = 60_000;
 /// pas encore si le dossier aura des enfants), d'où cette passe finale : une
 /// seule `read_dir` par dossier vide, ce qui est négligeable devant le scan.
 fn mark_denied(tree: &mut Tree, cancel: &AtomicBool) -> u64 {
-    let candidates: Vec<u32> = tree
+    let candidates: Vec<(u32, PathBuf)> = tree
         .nodes
         .iter()
         .enumerate()
         .filter(|(_, n)| n.is_dir && n.children.is_empty())
-        .map(|(i, _)| i as u32)
         .take(MAX_PROBES)
+        .map(|(i, _)| (i as u32, tree.path_of(i as u32)))
         .collect();
 
-    let mut denied = 0u64;
-    for id in candidates {
-        if cancel.load(Ordering::Relaxed) {
-            break;
-        }
-        let path = tree.path_of(id);
-        // Seul `PermissionDenied` nous intéresse : un `NotFound` signifie que le
-        // dossier a disparu entre le walk et la sonde, ce n'est pas un blocage.
-        let refused = matches!(
-            std::fs::read_dir(&path),
-            Err(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied
-        );
-        if refused {
-            let n = &mut tree.nodes[id as usize];
-            n.denied = true;
-            n.rule = &crate::rules::R_ACCESS_DENIED;
-            denied += 1;
-        }
+    if candidates.is_empty() {
+        return 0;
     }
-    denied
+
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get().clamp(2, 16))
+        .unwrap_or(4);
+    let chunk_size = candidates.len().div_ceil(workers);
+    let denied_ids: Vec<u32> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for chunk in candidates.chunks(chunk_size) {
+            handles.push(scope.spawn(move || {
+                let mut local = Vec::new();
+                for (id, path) in chunk {
+                    if cancel.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let refused = matches!(
+                        std::fs::read_dir(path),
+                        Err(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied
+                    );
+                    if refused {
+                        local.push(*id);
+                    }
+                }
+                local
+            }));
+        }
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
+
+    for &id in &denied_ids {
+        let n = &mut tree.nodes[id as usize];
+        n.denied = true;
+        n.rule = &crate::rules::R_ACCESS_DENIED;
+    }
+    denied_ids.len() as u64
 }
 
 /// Construit la vue JSON élaguée d'un sous-arbre.
@@ -342,7 +503,8 @@ pub fn build_view(tree: &Tree, id: u32, opts: ViewOpts) -> NodeView {
             let k = &tree.nodes[kid as usize];
             // Un dossier illisible pèse 0 octet : il serait donc toujours regroupé,
             // alors que c'est précisément l'information à montrer. On le garde.
-            let too_small = i >= floor && !k.denied && (i >= opts.max_children || k.size < threshold);
+            let too_small =
+                i >= floor && !k.denied && (i >= opts.max_children || k.size < threshold);
             // `budget <= 1` et non `== 0` : une place est toujours réservée au
             // regroupement, sinon la somme des enfants ne couvrirait plus la
             // surface du dossier.
@@ -540,19 +702,34 @@ fn format_epoch(secs: u64) -> String {
 mod tests {
     use super::*;
 
+    /// Scan de test, en mode classique.
+    fn scan_simple(root: &Path) -> Result<Tree, String> {
+        scan(
+            root,
+            Arc::new(AtomicBool::new(false)),
+            ScanOpts::default(),
+            |_, _, _, _| {},
+            |_| {},
+        )
+    }
+
     /// Scan réel du crate lui-même : vérifie le walk, l'arena et le cumul des tailles.
     #[test]
     fn scan_du_crate() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let tree = scan(&root, Arc::new(AtomicBool::new(false)), |_, _, _, _| {})
-            .expect("le scan doit réussir");
+        let tree = scan_simple(&root).expect("le scan doit réussir");
 
         assert!(tree.scanned_files >= 5, "attendu ≥ 5 fichiers Rust");
         assert!(tree.root().size > 0);
         assert!(tree.root().is_dir);
 
         // La taille de la racine doit être exactement la somme des feuilles.
-        let leaves: u64 = tree.nodes.iter().filter(|n| !n.is_dir).map(|n| n.size).sum();
+        let leaves: u64 = tree
+            .nodes
+            .iter()
+            .filter(|n| !n.is_dir)
+            .map(|n| n.size)
+            .sum();
         assert_eq!(tree.root().size, leaves);
         assert_eq!(tree.root().files, tree.scanned_files);
 
@@ -569,18 +746,70 @@ mod tests {
     #[test]
     fn la_vue_est_elaguee_et_totalise_juste() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let tree = scan(&root, Arc::new(AtomicBool::new(false)), |_, _, _, _| {}).unwrap();
+        let tree = scan_simple(&root).unwrap();
         let view = build_view(&tree, 0, ViewOpts::default());
         assert_eq!(view.size, tree.root().size);
         let sum: u64 = view.children.iter().map(|c| c.size).sum();
-        assert_eq!(sum, view.size, "les enfants (agrégat compris) couvrent le parent");
+        assert_eq!(
+            sum, view.size,
+            "les enfants (agrégat compris) couvrent le parent"
+        );
     }
 
     #[test]
     fn scan_annulable() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf();
         let cancel = Arc::new(AtomicBool::new(true));
-        assert!(scan(&root, cancel, |_, _, _, _| {}).is_err());
+        assert!(scan(&root, cancel, ScanOpts::default(), |_, _, _, _| {}, |_| {}).is_err());
+    }
+
+    /// Le mode progressif remplace la passe de cumul finale par une remontée au
+    /// fil de l'eau. Les deux doivent donner exactement le même arbre : sans ce
+    /// garde-fou, une double comptabilisation passerait inaperçue (les tailles
+    /// seraient simplement « trop grandes », ce que rien à l'écran ne trahit).
+    #[test]
+    fn le_mode_progressif_totalise_comme_le_mode_classique() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let classique = scan_simple(&root).unwrap();
+
+        let mut instantanes = 0usize;
+        let live = scan(
+            &root,
+            Arc::new(AtomicBool::new(false)),
+            ScanOpts {
+                live: true,
+                snapshot_ms: 0, // un instantané à chaque entrée
+                ..ScanOpts::default()
+            },
+            |_, _, _, _| {},
+            |t| {
+                instantanes += 1;
+                // Un instantané doit toujours être exploitable tel quel.
+                let _ = build_view(t, 0, live_opts());
+            },
+        )
+        .unwrap();
+
+        assert!(
+            instantanes > 0,
+            "le mode progressif doit émettre des instantanés"
+        );
+        assert_eq!(live.root().size, classique.root().size);
+        assert_eq!(live.root().files, classique.root().files);
+        assert_eq!(live.nodes.len(), classique.nodes.len());
+
+        // Le walk est parallèle : l'ordre des frères n'est pas reproductible
+        // d'un scan à l'autre, on compare donc des relevés triés.
+        let releve = |t: &Tree| {
+            let mut v: Vec<(String, u64, u64)> = t
+                .nodes
+                .iter()
+                .map(|n| (n.name.clone(), n.size, n.files))
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(releve(&live), releve(&classique));
     }
 
     #[test]
@@ -614,7 +843,11 @@ mod tests {
                         children: Vec::new(),
                         // Tailles décroissantes mais toutes non nulles : le
                         // seuil relatif ne suffit donc pas à élaguer.
-                        size: if leaf { 1_000_000 - (i as u64) * 1000 } else { 0 },
+                        size: if leaf {
+                            1_000_000 - (i as u64) * 1000
+                        } else {
+                            0
+                        },
                         files: 0,
                         is_dir: !leaf,
                         rule: &crate::rules::R_DEFAULT_DIR,
@@ -691,7 +924,11 @@ mod tests {
             .iter()
             .find(|c| c.aggregated)
             .expect("un arbre à 200 branches doit produire un regroupement");
-        assert_eq!(agg.parent_id, Some(0), "le regroupement doit viser son parent");
+        assert_eq!(
+            agg.parent_id,
+            Some(0),
+            "le regroupement doit viser son parent"
+        );
         assert!(agg.hidden_count.unwrap_or(0) > 0);
 
         // Et « tout montrer » doit effectivement rendre les enfants masqués.

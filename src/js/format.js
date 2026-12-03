@@ -1,36 +1,45 @@
-/** Formatage — tout est en français, unités binaires (Kio arrondi à « Ko » comme Windows). */
+/**
+ * Formatage — unités binaires (Kio arrondi à « Ko » comme le fait Windows).
+ *
+ * Les unités et le séparateur décimal viennent du dictionnaire de la langue
+ * courante : le français dit « 1,5 Ko », l'anglais « 1.5 KB ». Le reste (mise à
+ * l'échelle, précision décroissante) est commun.
+ */
 
-const UNITS = ["o", "Ko", "Mo", "Go", "To", "Po"];
+import { units, decimal, locale } from "./i18n.js";
 
 /** 1536 → « 1,5 Ko ». Précision décroissante quand le nombre grandit. */
 export function bytes(n) {
-  if (!Number.isFinite(n) || n <= 0) return "0 o";
+  const U = units();
+  if (!Number.isFinite(n) || n <= 0) return `0 ${U[0]}`;
   let i = 0;
   let v = n;
-  while (v >= 1024 && i < UNITS.length - 1) {
+  while (v >= 1024 && i < U.length - 1) {
     v /= 1024;
     i++;
   }
   const digits = i === 0 ? 0 : v >= 100 ? 0 : v >= 10 ? 1 : 2;
-  return `${v.toFixed(digits).replace(".", ",")} ${UNITS[i]}`;
+  return `${v.toFixed(digits).replace(".", decimal())} ${U[i]}`;
 }
 
-/** 1234567 → « 1 234 567 » (espaces insécables fines). */
+/** 1234567 → « 1 234 567 » (groupement propre à la langue). */
 export function count(n) {
-  return Math.round(n).toLocaleString("fr-FR");
+  return Math.round(n).toLocaleString(locale());
 }
 
 export function percent(p) {
   if (!Number.isFinite(p)) return "—";
+  const d = decimal();
   if (p >= 10) return `${p.toFixed(0)} %`;
-  if (p >= 1) return `${p.toFixed(1).replace(".", ",")} %`;
-  return `${p.toFixed(2).replace(".", ",")} %`;
+  if (p >= 1) return `${p.toFixed(1).replace(".", d)} %`;
+  return `${p.toFixed(2).replace(".", d)} %`;
 }
 
 export function duration(ms) {
+  const d = decimal();
   if (ms < 1000) return `${ms} ms`;
   const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1).replace(".", ",")} s`;
+  if (s < 60) return `${s.toFixed(1).replace(".", d)} s`;
   return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
 }
 
@@ -42,10 +51,3 @@ export function ellipsize(text, max) {
   const tail = max - 1 - head;
   return `${text.slice(0, head)}…${tail > 0 ? text.slice(-tail) : ""}`;
 }
-
-export const CATEGORY_LABEL = {
-  danger: "Système critique",
-  caution: "Programme",
-  safe: "Temporaire / cache",
-  neutral: "Fichier standard",
-};

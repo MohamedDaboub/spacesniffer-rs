@@ -21,11 +21,15 @@
             autofocus
             spellcheck="false"
             autocomplete="off"
-            placeholder="C:\ — chemin du dossier à analyser"
-            aria-label="Chemin à analyser"
+            data-i18n-placeholder="ui.pathPlaceholder"
+            data-i18n-aria="ui.pathAria"
           />
-          <button id="btn-scan" class="btn primary" data-icon="search">Analyser</button>
-          <button id="btn-cancel" class="btn ghost" data-icon="stop" hidden>Arrêter</button>
+          <button id="btn-scan" class="btn primary" data-icon="search">
+            <span data-i18n="ui.scan"></span>
+          </button>
+          <button id="btn-cancel" class="btn ghost" data-icon="stop" hidden>
+            <span data-i18n="ui.stop"></span>
+          </button>
         </div>
 
         <div class="search-field">
@@ -35,30 +39,37 @@
             type="search"
             spellcheck="false"
             autocomplete="off"
-            placeholder="Rechercher un fichier…"
-            aria-label="Rechercher"
+            data-i18n-placeholder="ui.searchPlaceholder"
+            data-i18n-aria="ui.searchAria"
             disabled
           />
+          <button id="btn-search-clear" class="search-clear" type="button" data-icon="close" data-icon-size="12"
+                  data-i18n-title="ui.searchClear" hidden></button>
         </div>
 
-        <button id="btn-security" class="btn icon shielded" data-icon="scan" data-icon-size="17"
-                title="Analyse de sécurité (antivirus & problèmes)"></button>
-        <button id="btn-settings" class="btn icon ai" data-icon="aiChip" data-icon-size="17"
-                title="Assistant IA — choix du moteur"></button>
+        <div class="topbar-actions">
+          <button id="btn-security" class="btn icon shielded" data-icon="scan" data-icon-size="17"
+                  data-i18n-title="ui.securityBtn"></button>
+          <button id="btn-settings" class="btn icon ai" data-icon="settings" data-icon-size="17"
+                  data-i18n-title="ui.settingsBtn"></button>
+          <button id="btn-sidebar-toggle" class="btn icon on" data-icon="panelRight" data-icon-size="17"
+                  data-i18n-title="ui.sidebarToggle"></button>
+        </div>
       </header>
 
       <!-- ───────────────────────────── Fil d'Ariane ──────────────────────────── -->
       <nav class="crumbbar">
-        <button id="btn-up" class="btn icon" data-icon="up" title="Remonter d'un niveau (Retour arrière)" disabled></button>
-        <button id="btn-home" class="btn icon" data-icon="home" title="Revenir à la racine du scan" disabled></button>
+        <button id="btn-up" class="btn icon" data-icon="up" data-i18n-title="ui.up" disabled></button>
+        <button id="btn-home" class="btn icon" data-icon="home" data-i18n-title="ui.home" disabled></button>
+        <button id="btn-rescan" class="btn icon" data-icon="refresh" data-i18n-title="ui.rescan" disabled></button>
         <ol id="crumbs" class="crumbs"></ol>
         <div class="spacer"></div>
-        <label class="toggle" title="Masquer les fichiers, ne montrer que les dossiers">
+        <label class="toggle" data-i18n-title="ui.dirsOnlyTitle">
           <input type="checkbox" id="opt-dirs-only" />
-          <span>Dossiers seuls</span>
+          <span data-i18n="ui.dirsOnly"></span>
         </label>
-        <label class="toggle" title="Profondeur d'imbrication affichée">
-          <span>Niveaux</span>
+        <label class="toggle" data-i18n-title="ui.levelsTitle">
+          <span data-i18n="ui.levels"></span>
           <select id="opt-depth">
             <option value="2">2</option>
             <option value="3" selected>3</option>
@@ -70,7 +81,7 @@
       <!-- ────────────────────────────── Corps ────────────────────────────────── -->
       <main class="body">
         <section class="stage">
-          <svg id="treemap" role="img" aria-label="Carte proportionnelle de l'espace disque"></svg>
+          <svg id="treemap" role="img" data-i18n-aria="map.aria"></svg>
 
           <!-- Écran d'accueil -->
           <div id="welcome" class="overlay">
@@ -105,17 +116,15 @@
                       stroke="var(--muted-2)" stroke-width="1.4" stroke-dasharray="3 4" />
               </svg>
 
-              <h1>Où est passé votre espace disque ?</h1>
-              <p class="lead">
-                Choisissez un volume : chaque fichier devient un rectangle proportionnel à sa
-                taille, coloré selon le risque qu'il y a à le supprimer.
-              </p>
+              <h1 data-i18n="welcome.title"></h1>
+              <p class="lead" data-i18n="welcome.lead"></p>
               <div id="drives" class="drives"></div>
               <div id="quick" class="quick"></div>
             </div>
           </div>
 
-          <!-- Écran de scan -->
+          <!-- Écran de scan. En mode progressif il rétrécit en bandeau (classe
+               `live`) pour laisser voir la carte se construire derrière. -->
           <div id="scanning" class="overlay" hidden>
             <div class="scan-card">
               <svg class="radar" viewBox="0 0 120 120" aria-hidden="true">
@@ -133,37 +142,54 @@
                 <circle class="radar-ping" cx="60" cy="60" r="8" fill="none"
                         stroke="var(--accent)" stroke-width="1.5" />
               </svg>
-              <h2>Analyse en cours…</h2>
+              <h2 id="sc-title" data-i18n="scan.title"></h2>
               <div class="scan-stats">
-                <div><b id="sc-files">0</b><span>fichiers</span></div>
-                <div><b id="sc-dirs">0</b><span>dossiers</span></div>
-                <div><b id="sc-bytes">0 o</b><span>cumulés</span></div>
+                <div><b id="sc-files">0</b><span data-i18n="scan.files"></span></div>
+                <div><b id="sc-dirs">0</b><span data-i18n="scan.dirs"></span></div>
+                <div><b id="sc-bytes">0</b><span data-i18n="scan.bytes"></span></div>
               </div>
               <p id="sc-current" class="scan-path">&nbsp;</p>
-              <button id="btn-cancel-2" class="btn ghost">Arrêter l'analyse</button>
+              <p id="sc-hint" class="scan-hint" data-i18n="scan.liveHint" hidden></p>
+              <button id="btn-cancel-2" class="btn ghost" data-i18n="scan.stop"></button>
             </div>
           </div>
 
           <div id="error" class="overlay" hidden>
             <div class="scan-card">
-              <h2>Analyse impossible</h2>
+              <h2 data-i18n="error.title"></h2>
               <p id="error-msg" class="scan-path"></p>
-              <button id="btn-error-ok" class="btn primary">Retour</button>
+              <button id="btn-error-ok" class="btn primary" data-i18n="error.back"></button>
             </div>
           </div>
         </section>
 
         <!-- ───────────────────────────── Panneau ─────────────────────────────── -->
-        <aside class="sidebar">
-          <section class="panel" id="details-panel">
-            <h3>Détails</h3>
-            <div id="details" class="details empty">
-              Survolez ou cliquez un rectangle pour voir les informations du fichier.
+        <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+        <aside class="sidebar" id="sidebar">
+          <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-i18n-title="ui.sidebarResize"></div>
+          <div class="sidebar-head">
+            <span class="sidebar-title" data-i18n="ui.inspector"></span>
+            <div class="sidebar-controls">
+              <button id="btn-sidebar-expand" class="btn icon small" type="button" data-icon="widen" data-icon-size="14"
+                      data-i18n-title="ui.sidebarMore"></button>
+              <button id="btn-sidebar-close" class="btn icon small ghost" type="button" data-icon="close" data-icon-size="14"
+                      data-i18n-title="ui.sidebarHide"></button>
             </div>
+          </div>
+          <section class="panel" id="details-panel">
+            <h3 data-i18n="details.title"></h3>
+            <div id="details" class="details empty" data-i18n="details.empty"></div>
             <div id="details-actions" class="actions" hidden>
-              <button class="btn small" data-act="open" data-icon="external">Ouvrir</button>
-              <button class="btn small" data-act="reveal" data-icon="folder">Explorateur</button>
-              <button class="btn small danger" data-act="trash" data-icon="trash">Corbeille</button>
+              <button class="btn small" data-act="open" data-icon="external">
+                <span data-i18n="details.open"></span>
+              </button>
+              <button class="btn small" data-act="reveal" data-icon="folder">
+                <span data-i18n="details.reveal"></span>
+              </button>
+              <button class="btn small" data-act="copy" data-icon="copy" data-i18n-title="details.copy"></button>
+              <button class="btn small danger" data-act="trash" data-icon="trash">
+                <span data-i18n="details.trash"></span>
+              </button>
             </div>
           </section>
 
@@ -171,12 +197,10 @@
           <section class="panel" id="assistant-panel">
             <h3>
               <span data-icon="sparkles" data-icon-size="13"></span>
-              Assistant
-              <button id="btn-ai-settings" class="linkish">réglages</button>
+              <span data-i18n="ai.title"></span>
+              <button id="btn-ai-settings" class="linkish" data-i18n="ai.settingsLink"></button>
             </h3>
-            <div id="ai-empty" class="ai-empty">
-              Sélectionnez un élément, puis demandez si vous pouvez le supprimer.
-            </div>
+            <div id="ai-empty" class="ai-empty" data-i18n="ai.empty"></div>
             <div id="ai-prompts" class="ai-prompts" hidden></div>
             <div id="ai-result" class="ai-result" hidden></div>
             <form id="ai-form" class="ai-form" hidden>
@@ -184,10 +208,10 @@
                 id="ai-question"
                 type="text"
                 autocomplete="off"
-                placeholder="Poser une autre question…"
-                aria-label="Question à l'assistant"
+                data-i18n-placeholder="ai.placeholder"
+                data-i18n-aria="ai.aria"
               />
-              <button class="btn icon" type="submit" data-icon="send" title="Envoyer"></button>
+              <button class="btn icon" type="submit" data-icon="send" data-i18n-title="ai.send"></button>
             </form>
           </section>
 
@@ -196,22 +220,26 @@
           <section class="panel" id="locked-panel" hidden>
             <h3>
               <span data-icon="lock" data-icon-size="13"></span>
-              Dossiers inaccessibles
+              <span data-i18n="locked.title"></span>
             </h3>
             <p id="locked-lead" class="locked-lead"></p>
             <ul id="locked-list" class="hitlist"></ul>
             <button id="btn-elevate" class="btn small" data-icon="admin" hidden>
-              Relancer en administrateur
+              <span data-i18n="locked.elevate"></span>
             </button>
           </section>
 
-          <section class="panel">
-            <h3>Code couleur</h3>
+          <section class="panel" id="legend-panel">
+            <h3>
+              <span data-i18n="legend.title"></span>
+              <button id="btn-legend-clear" class="linkish" data-i18n="legend.filterClear" hidden></button>
+            </h3>
+            <div id="cat-bar" class="cat-bar" hidden></div>
             <ul class="legend" id="legend"></ul>
           </section>
 
           <section class="panel" id="list-panel">
-            <h3 id="list-title">Plus gros fichiers</h3>
+            <h3 id="list-title" data-i18n="list.largest"></h3>
             <ul id="list" class="hitlist"></ul>
           </section>
         </aside>
@@ -219,7 +247,7 @@
 
       <!-- ─────────────────────────── Barre de statut ─────────────────────────── -->
       <footer class="statusbar">
-        <span id="st-root">Aucun scan</span>
+        <span id="st-root" data-i18n="status.noScan"></span>
         <span class="dot"></span>
         <span id="st-size">—</span>
         <span class="dot"></span>
@@ -234,109 +262,213 @@
 
     <!-- ───────────────────────────── Réglages ──────────────────────────────── -->
     <div id="settings" class="modal" hidden>
-      <div class="modal-card" role="dialog" aria-label="Réglages de l'assistant">
+      <div class="modal-card" role="dialog" data-i18n-aria="set.title">
         <header class="modal-head">
-          <h2><span data-icon="brain" data-icon-size="18"></span> Assistant IA</h2>
-          <button id="settings-close" class="btn icon ghost" data-icon="close" title="Fermer"></button>
+          <h2>
+            <span data-icon="settings" data-icon-size="18"></span>
+            <span data-i18n="set.title"></span>
+          </h2>
+          <button id="settings-close" class="btn icon ghost" data-icon="close"
+                  data-i18n-title="set.close"></button>
         </header>
 
-        <p class="modal-lead">
-          L'assistant reçoit la fiche technique de l'élément sélectionné — chemin, taille,
-          contenu réel, verdict du moteur de règles — et répond en français.
-        </p>
+        <nav class="tabs" id="set-tabs">
+          <button type="button" class="tab on" data-tab="display" data-i18n="set.tabDisplay"></button>
+          <button type="button" class="tab" data-tab="scan" data-i18n="set.tabScan"></button>
+          <button type="button" class="tab" data-tab="assistant" data-i18n="set.tabAssistant"></button>
+        </nav>
 
-        <div class="field">
-          <label for="set-provider">Moteur d'intelligence artificielle</label>
-          <select id="set-provider" class="select-lg"></select>
-          <small id="set-provider-note"></small>
-        </div>
-
-        <div class="field">
-          <label for="set-url">Adresse du service</label>
-          <input id="set-url" type="text" spellcheck="false" autocomplete="off" />
-          <small id="set-note"></small>
-        </div>
-
-        <div class="field">
-          <label for="set-model">Modèle</label>
-          <div class="row">
-            <input id="set-model" type="text" spellcheck="false" autocomplete="off" list="model-list" />
-            <datalist id="model-list"></datalist>
-            <button id="btn-fetch-models" class="btn small" type="button" data-icon="refresh">
-              Détecter
-            </button>
+        <!-- Onglet : affichage -->
+        <section class="tabpane" data-pane="display">
+          <div class="field">
+            <label for="set-lang" data-i18n="set.langLabel"></label>
+            <select id="set-lang" class="select-lg"></select>
+            <small data-i18n="set.langNote"></small>
           </div>
-          <small id="set-model-note"></small>
-        </div>
 
-        <div class="field" id="key-field">
-          <label for="set-key">Clé API</label>
-          <input id="set-key" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…" />
-          <small>Conservée en local, dans le stockage de l'application. Jamais envoyée ailleurs qu'au service choisi.</small>
-        </div>
+          <div class="field">
+            <label for="set-default-depth" data-i18n="set.depthLabel"></label>
+            <select id="set-default-depth" class="select-lg">
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+            <small data-i18n="set.depthNote"></small>
+          </div>
+
+          <div class="field check-group">
+            <label class="toggle">
+              <input type="checkbox" id="set-default-dirs" />
+              <span data-i18n="set.dirsOnlyDefault"></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="set-animations" checked />
+              <span data-i18n="set.animations"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Onglet : analyse disque -->
+        <section class="tabpane" data-pane="scan" hidden>
+          <div class="field">
+            <span class="field-label" data-i18n="set.modeLabel"></span>
+            <div class="choice-list" id="set-mode">
+              <label class="choice">
+                <input type="radio" name="scan-mode" value="live" />
+                <span class="choice-body">
+                  <b data-i18n="set.modeLive"></b>
+                  <small data-i18n="set.modeLiveDesc"></small>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="scan-mode" value="final" />
+                <span class="choice-body">
+                  <b data-i18n="set.modeFinal"></b>
+                  <small data-i18n="set.modeFinalDesc"></small>
+                </span>
+              </label>
+            </div>
+            <small data-i18n="set.modeNote"></small>
+          </div>
+
+          <div class="field">
+            <label for="set-threads" data-i18n="set.threadsLabel"></label>
+            <select id="set-threads" class="select-lg">
+              <option value="0" data-i18n="set.threadsAuto"></option>
+              <option value="4" data-i18n="set.threadsEco"></option>
+              <option value="8" data-i18n="set.threadsFast"></option>
+              <option value="16" data-i18n="set.threadsTurbo"></option>
+            </select>
+            <small data-i18n="set.threadsNote"></small>
+          </div>
+
+          <div class="field check-group">
+            <label class="toggle" data-i18n-title="set.fastScanNote">
+              <input type="checkbox" id="set-fast-scan" />
+              <span data-i18n="set.fastScan"></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="set-skip-hidden" />
+              <span data-i18n="set.skipHidden"></span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="set-excludes" data-i18n="set.excludesLabel"></label>
+            <input id="set-excludes" type="text" spellcheck="false" autocomplete="off"
+                   placeholder="node_modules, .git, target" />
+            <div class="exclude-chips" id="exclude-chips">
+              <button type="button" data-ex="node_modules">+ node_modules</button>
+              <button type="button" data-ex=".git">+ .git</button>
+              <button type="button" data-ex="target">+ target</button>
+              <button type="button" data-ex="$Recycle.Bin">+ $Recycle.Bin</button>
+            </div>
+            <small data-i18n="set.excludesNote"></small>
+          </div>
+        </section>
+
+        <!-- Onglet : assistant IA -->
+        <section class="tabpane" data-pane="assistant" hidden>
+          <p class="modal-lead" data-i18n="set.aiLead"></p>
+
+          <div class="field">
+            <label for="set-provider" data-i18n="set.provider"></label>
+            <select id="set-provider" class="select-lg"></select>
+            <small id="set-provider-note"></small>
+          </div>
+
+          <div class="field">
+            <label for="set-url" data-i18n="set.url"></label>
+            <input id="set-url" type="text" spellcheck="false" autocomplete="off" />
+            <small id="set-note"></small>
+          </div>
+
+          <div class="field">
+            <label for="set-model" data-i18n="set.model"></label>
+            <div class="row">
+              <input id="set-model" type="text" spellcheck="false" autocomplete="off" list="model-list" />
+              <datalist id="model-list"></datalist>
+              <button id="btn-fetch-models" class="btn small" type="button" data-icon="refresh">
+                <span data-i18n="set.detect"></span>
+              </button>
+            </div>
+            <small id="set-model-note"></small>
+          </div>
+
+          <div class="field" id="key-field">
+            <label for="set-key" data-i18n="set.key"></label>
+            <input id="set-key" type="password" spellcheck="false" autocomplete="off"
+                   data-i18n-placeholder="set.keyPlaceholder" />
+            <small id="set-key-note"></small>
+          </div>
+        </section>
 
         <div id="set-status" class="set-status" hidden></div>
 
         <footer class="modal-foot">
-          <button id="btn-test" class="btn" type="button">Tester la connexion</button>
+          <button id="btn-test" class="btn" type="button" data-i18n="set.test"></button>
           <div class="spacer"></div>
-          <button id="btn-save" class="btn primary" type="button">Enregistrer</button>
+          <button id="btn-save" class="btn primary" type="button" data-i18n="set.save"></button>
         </footer>
       </div>
     </div>
 
     <!-- ─────────────────────── Analyse de sécurité ─────────────────────────── -->
     <div id="security" class="modal" hidden>
-      <div class="modal-card wide" role="dialog" aria-label="Analyse de sécurité">
+      <div class="modal-card wide" role="dialog" data-i18n-aria="sec.title">
         <header class="modal-head">
-          <h2><span data-icon="scan" data-icon-size="18"></span> Analyse de sécurité</h2>
-          <button id="security-close" class="btn icon ghost" data-icon="close" title="Fermer"></button>
+          <h2>
+            <span data-icon="scan" data-icon-size="18"></span>
+            <span data-i18n="sec.title"></span>
+          </h2>
+          <button id="security-close" class="btn icon ghost" data-icon="close"
+                  data-i18n-title="set.close"></button>
         </header>
 
-        <p class="modal-lead">
-          Trois moteurs complémentaires : l'état et le moteur natif de <b>Windows Defender</b>,
-          des <b>heuristiques</b> qui repèrent ce qu'une signature ne voit pas (double extension,
-          exécutable déguisé, nom retourné), et un audit de <b>configuration</b> — protection
-          temps réel, pare-feu, fichier <code>hosts</code>, démarrage automatique, permissions.
-          Lectures seules : rien n'est supprimé ni modifié.
-        </p>
+        <p class="modal-lead" data-i18n-html="sec.lead"></p>
 
         <div id="sec-defender" class="sec-card"></div>
 
         <div class="sec-launch">
-          <button id="btn-sec-full" class="btn primary" data-icon="monitor">Analyser tout le PC</button>
+          <button id="btn-sec-full" class="btn primary" data-icon="monitor">
+            <span data-i18n="sec.full"></span>
+          </button>
           <div class="sec-folder">
             <input
               id="sec-path"
               type="text"
               spellcheck="false"
               autocomplete="off"
-              placeholder="Chemin du dossier à analyser"
-              aria-label="Dossier à analyser"
+              data-i18n-placeholder="sec.pathPlaceholder"
+              data-i18n-aria="sec.pathAria"
             />
-            <button id="btn-sec-path" class="btn" data-icon="folderSearch">Analyser ce dossier</button>
+            <button id="btn-sec-path" class="btn" data-icon="folderSearch">
+              <span data-i18n="sec.pathBtn"></span>
+            </button>
           </div>
-          <button id="btn-sec-stop" class="btn danger" data-icon="stop" hidden>Stop</button>
+          <button id="btn-sec-stop" class="btn danger" data-icon="stop" hidden>
+            <span data-i18n="sec.stop"></span>
+          </button>
         </div>
 
         <div class="sec-opts">
-          <label class="toggle" title="Pilote MpCmdRun.exe, le moteur d'analyse de Windows Defender">
+          <label class="toggle" data-i18n-title="sec.optDefenderTitle">
             <input type="checkbox" id="sec-opt-defender" checked />
-            <span>Moteur Windows Defender</span>
+            <span data-i18n="sec.optDefender"></span>
           </label>
-          <label class="toggle" title="Analyse complète au lieu d'une analyse rapide — plusieurs heures">
+          <label class="toggle" data-i18n-title="sec.optDeepTitle">
             <input type="checkbox" id="sec-opt-deep" />
-            <span>Approfondie (très longue)</span>
+            <span data-i18n="sec.optDeep"></span>
           </label>
-          <label class="toggle" title="Registre, pare-feu, hosts, permissions du PATH, chemins de services">
+          <label class="toggle" data-i18n-title="sec.optSystemTitle">
             <input type="checkbox" id="sec-opt-system" checked />
-            <span>Contrôles système</span>
+            <span data-i18n="sec.optSystem"></span>
           </label>
         </div>
 
         <div id="sec-progress" class="sec-progress" hidden>
           <div class="sec-progress-head">
-            <span id="sec-phase">Préparation…</span>
+            <span id="sec-phase" data-i18n="sec.prep"></span>
             <span id="sec-step" class="sec-step"></span>
           </div>
           <div class="sec-bar"><i id="sec-bar-fill"></i></div>

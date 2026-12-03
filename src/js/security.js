@@ -9,18 +9,14 @@
  */
 
 import * as fmt from "./format.js";
+import { t, lang } from "./i18n.js";
 import { icon, hydrate, SEVERITY_ICON } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
 
-const SEVERITIES = [
-  ["critical", "Critique"],
-  ["high", "Élevé"],
-  ["medium", "Moyen"],
-  ["low", "Faible"],
-  ["info", "Info"],
-];
-const SEVERITY_LABEL = Object.fromEntries(SEVERITIES);
+/** Gravités, de la plus grave à la plus anodine — c'est aussi l'ordre du tri. */
+const SEVERITIES = ["critical", "high", "medium", "low", "info"];
+const severityLabel = (k) => t(`sec.${k}`) || k;
 
 let deps = null;
 let el = null;
@@ -29,6 +25,7 @@ const state = {
   filter: "all",
   findings: [],
   report: null,
+  defender: null, // dernier état lu, rejoué au changement de langue
   bound: false,
 };
 
@@ -116,7 +113,7 @@ export function open() {
 
 export function close() {
   if (state.running) {
-    deps.toast("Analyse en cours — utilisez « Stop » pour l'interrompre.", true);
+    deps.toast(t("sec.busyClose"), true);
     return;
   }
   el.modal.hidden = true;
@@ -125,10 +122,31 @@ export function close() {
 export const isOpen = () => !el.modal.hidden;
 export const isRunning = () => state.running;
 
+/**
+ * Rejoue tout ce que ce panneau construit en JavaScript après un changement de
+ * langue. Appelé par `app.js`, qui s'occupe déjà du HTML statique.
+ */
+export function relocalize() {
+  if (!el) return;
+  if (state.defender) renderDefender(state.defender);
+  if (state.report) {
+    renderSummary(state.report);
+    renderNotes(state.report);
+  }
+  if (state.findings.length) {
+    renderFilters();
+    renderFindings();
+  }
+}
+
 async function refreshDefender() {
-  el.defender.innerHTML = `<div class="sec-loading">${icon("spinner", 14)}<span>Lecture de l'état de la protection…</span></div>`;
+  el.defender.innerHTML = `<div class="sec-loading">${icon("spinner", 14)}<span>${deps.escapeHtml(
+    t("sec.loadingState")
+  )}</span></div>`;
   try {
-    renderDefender(await deps.backend.securityStatus());
+    const status = await deps.backend.securityStatus();
+    state.defender = status;
+    renderDefender(status);
   } catch (e) {
     el.defender.innerHTML = `<div class="sec-line err">${deps.escapeHtml(msg(e))}</div>`;
   }
@@ -138,37 +156,42 @@ async function refreshDefender() {
 function renderDefender(d) {
   if (!d || (!d.available && d.error)) {
     el.defender.innerHTML = `<div class="sec-line warn">${icon("warn", 14)}<span>${deps.escapeHtml(
-      d?.error || "État de Windows Defender indisponible."
+      d?.error || t("sec.stateUnavailable")
     )}</span></div>`;
     return;
   }
   const rows = [];
+  // Trois issues distinctes — activé, désactivé, indéterminé — et un libellé
+  // volontairement criard pour la protection temps réel coupée : c'est la seule
+  // ligne de ce tableau qui appelle une action immédiate.
   const bool = (v, on, off) =>
-    v === true ? ["ok", on] : v === false ? ["err", off] : ["dim", "inconnu"];
+    v === true ? ["ok", on] : v === false ? ["err", off] : ["dim", t("sec.unknown")];
 
-  const [rtKind, rtText] = bool(d.realtimeEnabled, "activée", "DÉSACTIVÉE");
-  rows.push(["Protection temps réel", rtKind, rtText]);
-  const [tpKind, tpText] = bool(d.tamperProtection, "activée", "désactivée");
-  rows.push(["Protection anti-falsification", tpKind, tpText]);
+  const [rtKind, rtText] = bool(d.realtimeEnabled, t("sec.on"), t("sec.offLoud"));
+  rows.push([t("sec.realtime"), rtKind, rtText]);
+  const [tpKind, tpText] = bool(d.tamperProtection, t("sec.on"), t("sec.off"));
+  rows.push([t("sec.tamper"), tpKind, tpText]);
   rows.push([
-    "Signatures",
+    t("sec.signatures"),
     d.signatureAgeDays > 7 ? "warn" : "ok",
     d.signatureVersion
       ? `${d.signatureVersion}${
           d.signatureAgeDays !== null && d.signatureAgeDays !== undefined
-            ? ` — ${d.signatureAgeDays} j`
+            ? ` — ${t("sec.days", { n: d.signatureAgeDays })}`
             : ""
         }`
-      : "inconnues",
+      : t("sec.signaturesUnknown"),
   ]);
-  if (d.lastQuickScan) rows.push(["Dernière analyse rapide", "dim", d.lastQuickScan]);
+  if (d.lastQuickScan) rows.push([t("sec.lastQuick"), "dim", d.lastQuickScan]);
   if (d.firewallOff?.length) {
-    rows.push(["Pare-feu désactivé", "err", d.firewallOff.join(", ")]);
+    rows.push([t("sec.firewallOff"), "err", d.firewallOff.join(", ")]);
   }
 
+  const pill =
+    rtKind === "ok" ? "sec.pillActive" : rtKind === "err" ? "sec.pillInactive" : "sec.pillPartial";
   el.defender.innerHTML = `
     <div class="sec-card-head">${icon("admin", 15)}<b>Windows Defender</b>
-      <span class="sec-pill ${rtKind}">${rtText === "activée" ? "protection active" : rtText === "DÉSACTIVÉE" ? "protection inactive" : "état partiel"}</span>
+      <span class="sec-pill ${rtKind}">${deps.escapeHtml(t(pill))}</span>
     </div>
     <div class="sec-grid">
       ${rows
@@ -186,7 +209,7 @@ async function start(mode) {
   if (state.running) return;
   const path = el.path.value.trim();
   if (mode === "path" && !path) {
-    deps.toast("Indiquez le dossier à analyser.", true);
+    deps.toast(t("sec.pickFolder"), true);
     el.path.focus();
     return;
   }
@@ -201,9 +224,9 @@ async function start(mode) {
   el.notes.hidden = true;
   el.filters.hidden = true;
   el.progress.hidden = false;
-  el.phase.textContent = "Préparation…";
+  el.phase.textContent = t("sec.prep");
   el.step.textContent = "";
-  el.current.textContent = mode === "path" ? path : "Zones à risque du système";
+  el.current.textContent = mode === "path" ? path : t("sec.riskZones");
   el.barFill.style.width = "4%";
 
   const req = {
@@ -232,7 +255,7 @@ async function start(mode) {
 
 function stop() {
   if (!state.running) return;
-  el.phase.textContent = "Arrêt en cours…";
+  el.phase.textContent = t("sec.stopping");
   deps.backend.securityCancel();
 }
 
@@ -248,8 +271,12 @@ function setBusy(busy) {
 
 function onProgress(p) {
   if (!state.running) return;
-  el.phase.textContent = p.phaseLabel || "Analyse…";
-  el.step.textContent = `étape ${p.step}/${p.steps} · ${fmt.count(p.scanned)} fichiers`;
+  el.phase.textContent = p.phaseLabel || t("sec.running");
+  el.step.textContent = t("sec.step", {
+    step: p.step,
+    steps: p.steps,
+    n: fmt.count(p.scanned),
+  });
   el.current.textContent = p.current || " ";
   const ratio = p.steps ? Math.min(1, (p.step - 0.5) / p.steps) : 0.5;
   el.barFill.style.width = `${Math.max(4, ratio * 100).toFixed(0)}%`;
@@ -282,14 +309,14 @@ function onDone(report) {
 function renderSummary(r) {
   const c = r.counts || {};
   const total = r.findings.length;
-  const worst = SEVERITIES.find(([k]) => c[k] > 0);
+  const worst = SEVERITIES.find((k) => c[k] > 0);
   const verdict = r.cancelled
-    ? ["dim", "Analyse interrompue", "Les résultats ci-dessous sont partiels."]
+    ? ["dim", t("sec.cancelledTitle"), t("sec.cancelledDesc")]
     : !total
-      ? ["ok", "Rien à signaler", "Aucune anomalie détectée sur le périmètre analysé."]
-      : worst[0] === "critical" || worst[0] === "high"
-        ? ["err", `${total} constat(s)`, "Au moins un point demande une action immédiate."]
-        : ["warn", `${total} constat(s)`, "Rien de critique, mais des points à durcir."];
+      ? ["ok", t("sec.cleanTitle"), t("sec.cleanDesc")]
+      : worst === "critical" || worst === "high"
+        ? ["err", t("sec.foundTitle", { n: total }), t("sec.badDesc")]
+        : ["warn", t("sec.foundTitle", { n: total }), t("sec.warnDesc")];
 
   el.summary.hidden = false;
   el.summary.innerHTML = `
@@ -299,24 +326,33 @@ function renderSummary(r) {
       <span>${deps.escapeHtml(verdict[2])}</span>
     </div>
     <div class="sec-meta">
-      ${fmt.count(r.scannedFiles)} fichiers parcourus · ${fmt.count(r.hashedFiles)} empreintes calculées ·
-      ${fmt.duration(r.durationMs)}${r.elevated ? " · droits administrateur" : " · droits utilisateur"}
-      <br /><span class="dim">Périmètre : ${deps.escapeHtml(r.targets.join(" · ") || "—")}</span>
+      ${deps.escapeHtml(
+        t("sec.meta", {
+          files: fmt.count(r.scannedFiles),
+          hashes: fmt.count(r.hashedFiles),
+          time: fmt.duration(r.durationMs),
+        })
+      )} · ${deps.escapeHtml(t(r.elevated ? "sec.admin" : "sec.userRights"))}
+      <br /><span class="dim">${deps.escapeHtml(
+        t("sec.scope", { targets: r.targets.join(" · ") || "—" })
+      )}</span>
     </div>`;
 }
 
 function renderFilters() {
   const counts = { all: state.findings.length };
-  for (const [k] of SEVERITIES) counts[k] = 0;
+  for (const k of SEVERITIES) counts[k] = 0;
   for (const f of state.findings) counts[f.severity] = (counts[f.severity] || 0) + 1;
 
-  const chips = [["all", "Tout"], ...SEVERITIES]
-    .filter(([k]) => k === "all" || counts[k] > 0)
+  const chips = ["all", ...SEVERITIES]
+    .filter((k) => k === "all" || counts[k] > 0)
     .map(
-      ([k, label]) =>
+      (k) =>
         `<button type="button" data-sev="${k}" class="chip ${k}${
           state.filter === k ? " on" : ""
-        }">${label} <b>${counts[k]}</b></button>`
+        }">${deps.escapeHtml(k === "all" ? t("sec.all") : severityLabel(k))} <b>${
+          counts[k]
+        }</b></button>`
     )
     .join("");
   el.filters.innerHTML = chips;
@@ -328,10 +364,16 @@ function renderFindings() {
     (f) => state.filter === "all" || f.severity === state.filter
   );
   if (!list.length) {
-    el.findings.innerHTML = `<li class="sec-empty">Aucun constat dans cette catégorie.</li>`;
+    el.findings.innerHTML = `<li class="sec-empty">${deps.escapeHtml(t("sec.emptyCat"))}</li>`;
     return;
   }
-  el.findings.innerHTML = list.map(findingHtml).join("");
+  // Le moteur d'analyse rédige ses constats en français : une note l'annonce
+  // plutôt que de laisser l'utilisateur croire à un bug d'affichage.
+  const note =
+    lang() === "fr"
+      ? ""
+      : `<li class="sec-empty">${deps.escapeHtml(t("sec.langNote"))}</li>`;
+  el.findings.innerHTML = note + list.map(findingHtml).join("");
   hydrate(el.findings);
 }
 
@@ -340,12 +382,12 @@ function findingHtml(f) {
   const actions = [];
   if (f.onDisk) {
     actions.push(
-      `<button class="btn small" data-act="reveal" data-path="${esc(f.path)}" data-icon="folder">Explorateur</button>`
+      `<button class="btn small" data-act="reveal" data-path="${esc(f.path)}" data-icon="folder">${esc(t("sec.reveal"))}</button>`
     );
   }
   if (f.path) {
     actions.push(
-      `<button class="btn small" data-act="copy" data-path="${esc(f.path)}" data-icon="copy">Copier le chemin</button>`
+      `<button class="btn small" data-act="copy" data-path="${esc(f.path)}" data-icon="copy">${esc(t("sec.copyPath"))}</button>`
     );
   }
 
@@ -354,15 +396,15 @@ function findingHtml(f) {
       <div class="f-head">
         <i class="f-dot">${icon(SEVERITY_ICON[f.severity] || "info", 13)}</i>
         <span class="f-title">${esc(f.title)}</span>
-        <span class="f-badge">${esc(SEVERITY_LABEL[f.severity] || f.severity)}</span>
+        <span class="f-badge">${esc(severityLabel(f.severity))}</span>
       </div>
       ${f.path ? `<div class="f-path">${esc(f.path)}</div>` : ""}
       <div class="f-body">
         <p class="f-detail">${esc(f.detail)}</p>
         ${f.evidence ? `<pre class="f-evidence">${esc(f.evidence)}</pre>` : ""}
         ${f.sha256 ? `<div class="f-hash">SHA-256 · ${esc(f.sha256)}</div>` : ""}
-        <div class="f-advice"><b>Que faire</b>${esc(f.advice)}</div>
-        <div class="f-src">Contrôle : ${esc(f.checkLabel)} (<code>${esc(f.check)}</code>)</div>
+        <div class="f-advice"><b>${esc(t("sec.whatToDo"))}</b>${esc(f.advice)}</div>
+        <div class="f-src">${esc(t("sec.control", { label: f.checkLabel, key: f.check }))}</div>
         ${actions.length ? `<div class="f-actions">${actions.join("")}</div>` : ""}
       </div>
     </li>`;
@@ -374,7 +416,7 @@ function renderNotes(r) {
     return;
   }
   el.notes.hidden = false;
-  el.notes.innerHTML = `<b>Portée de l'analyse</b><ul>${r.notes
+  el.notes.innerHTML = `<b>${deps.escapeHtml(t("sec.notesTitle"))}</b><ul>${r.notes
     .map((n) => `<li>${deps.escapeHtml(n)}</li>`)
     .join("")}</ul>`;
 }
@@ -388,8 +430,8 @@ function runAction(act, path) {
   } else if (act === "copy") {
     navigator.clipboard
       .writeText(path)
-      .then(() => deps.toast("Chemin copié."))
-      .catch(() => deps.toast("Copie impossible.", true));
+      .then(() => deps.toast(t("toast.copied")))
+      .catch(() => deps.toast(t("toast.copyFailed"), true));
   }
 }
 

@@ -15,15 +15,16 @@
  */
 
 import * as fmt from "./format.js";
+import { t } from "./i18n.js";
 
 const COLORS = {
   danger: "#e5484d",
-  caution: "#f5a524",
-  safe: "#2fb87a",
-  neutral: "#3f7fd6",
+  caution: "#e59918",
+  safe: "#27b574",
+  neutral: "#3b7be0",
 };
 
-const HEADER = 17; // hauteur du bandeau titre d'un dossier
+const HEADER = 18; // hauteur du bandeau titre d'un dossier
 const MIN_SIDE = 3; // en dessous, la cellule n'est pas dessinée
 const MAX_CELLS = 4000; // garde-fou : au-delà le SVG devient lent
 const DUR = 560; // durée du zoom (ms)
@@ -42,12 +43,14 @@ export class Treemap {
     this.depth = 3;
     this.dirsOnly = false;
     this.selectedId = null;
+    this.filterCategory = null;
+    this.animate = true;
     this.w = 0;
     this.h0 = 0;
 
     this.svg.on("mouseleave", () => this.h.onHover && this.h.onHover(null));
 
-    const ro = new ResizeObserver(() => this.resize());
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => this.resize()));
     ro.observe(el.parentElement || el);
     this.resize(false);
   }
@@ -73,7 +76,13 @@ export class Treemap {
     // le libellé générique de la catégorie au lieu du verdict du moteur.
     const out = {
       id: node.id,
-      name: node.name,
+      // Le regroupement est nommé côté Rust (« … N éléments plus petits ») pour
+      // rester lisible hors interface ; ici on le renomme dans la langue
+      // courante, sinon il resterait français dans les cinq traductions.
+      name:
+        node.aggregated && node.hiddenCount
+          ? t("map.aggregate", { n: fmt.count(node.hiddenCount) })
+          : node.name,
       path: node.path,
       size: node.size,
       isDir: node.isDir,
@@ -100,13 +109,13 @@ export class Treemap {
         kids = kids.concat([
           {
             id: -1,
-            name: `(${loose.length} fichier${loose.length > 1 ? "s" : ""})`,
+            name: t("map.lumped", { n: loose.length }),
             path: node.path,
             size: lump,
             isDir: false,
             files: loose.length,
             category: "neutral",
-            ruleLabel: "Fichiers masqués par « Dossiers seuls »",
+            ruleLabel: t("map.lumpedLabel"),
             aggregated: true,
             // Décocher « Dossiers seuls » suffit à les revoir : pas de dossier
             // à rouvrir côté Rust, donc pas de `parentId`. Le drapeau distingue
@@ -133,8 +142,8 @@ export class Treemap {
       .treemap()
       .tile(d3.treemapSquarify)
       .size([this.w, this.h0])
-      .paddingOuter(2)
-      .paddingInner(1.5)
+      .paddingOuter(3)
+      .paddingInner(2)
       .paddingTop((d) => (d.children && d.depth > 0 ? HEADER : 0))
       .round(true)(root);
 
@@ -181,10 +190,11 @@ export class Treemap {
       // il reste plein, avec juste son bandeau, pour signaler qu'il est zoomable.
       .attr("class", (d) => {
         const kind = d.data.isDir ? (d.children ? "dir open" : "dir closed") : "leaf";
+        const cat = ` cat-${d.data.category || "neutral"}`;
         const flags =
           (d.data.aggregated ? ` aggregate${d.data.parentId >= 0 ? " expandable" : ""}` : "") +
           (d.data.denied ? " denied" : "");
-        return `cell ${kind}${flags}`;
+        return `cell ${kind}${cat}${flags}`;
       })
       .attr("transform", (d) => `translate(${d.x0},${d.y0})`)
       .classed("selected", (d) => d.data.id >= 0 && d.data.id === this.selectedId);
@@ -196,7 +206,7 @@ export class Treemap {
     g.append("rect")
       .attr("width", W)
       .attr("height", H)
-      .attr("rx", (d) => (Math.min(W(d), H(d)) > 14 ? 2.5 : 0))
+      .attr("rx", (d) => (Math.min(W(d), H(d)) > 12 ? 3.5 : 1))
       .attr("class", (d) => (d.children ? "frame" : ""))
       .attr("fill", Treemap.fill)
       .attr("stroke", (d) => (d.children ? Treemap.fill(d) : "none"))
@@ -305,9 +315,19 @@ export class Treemap {
     const old = this.layer;
     this.layer = layer;
 
-    if (!old || !anim || !anim.rect) {
+    // Instantané de scan progressif : remplacement sec. Un fondu à 280 ms
+    // enchaîné toutes les 700 ms ferait clignoter la carte en permanence.
+    if (anim && anim.live) {
       if (old) old.remove();
-      layer.style("opacity", 0).transition().duration(280).style("opacity", 1);
+      return root;
+    }
+
+    if (!old || !anim || !anim.rect || !this.animate) {
+      if (old) old.remove();
+      if (this.animate) {
+        layer.style("opacity", 0).transition().duration(240).style("opacity", 1);
+      }
+      this.#applyFilter();
       return root;
     }
 
@@ -353,6 +373,7 @@ export class Treemap {
         .attr("transform", "translate(0,0) scale(1,1)")
         .style("opacity", 1);
     }
+    this.#applyFilter();
     return root;
   }
 
@@ -377,6 +398,25 @@ export class Treemap {
     }
   }
 
+  setFilter(category) {
+    this.filterCategory = this.filterCategory === category ? null : category;
+    this.#applyFilter();
+    return this.filterCategory;
+  }
+
+  #applyFilter() {
+    if (!this.layer) return;
+    const cat = this.filterCategory;
+    this.layer
+      .selectAll("g.cell")
+      .classed("dimmed", (d) => {
+        if (!cat) return false;
+        if (d.children && d.children.length) return false;
+        return d.data.category !== cat;
+      })
+      .classed("filtered-match", (d) => Boolean(cat && !(d.children && d.children.length) && d.data.category === cat));
+  }
+
   setDepth(n) {
     this.depth = n;
     if (this.data) this.render(this.data, null);
@@ -385,6 +425,10 @@ export class Treemap {
   setDirsOnly(v) {
     this.dirsOnly = v;
     if (this.data) this.render(this.data, null);
+  }
+
+  setAnimate(v) {
+    this.animate = Boolean(v);
   }
 
   clear() {

@@ -18,7 +18,8 @@ async function real() {
     isMock: false,
     listDrives: () => invoke("list_drives"),
     quickTargets: () => invoke("quick_targets"),
-    startScan: (path) => invoke("start_scan", { path }),
+    startScan: (path, live = false, opts = {}) =>
+      invoke("start_scan", { path, live, opts: { live, ...opts } }),
     cancelScan: () => invoke("cancel_scan"),
     getNode: (id, depth = 5) => invoke("get_node", { id, depth }),
     expandNode: (id) => invoke("expand_node", { id }),
@@ -29,6 +30,7 @@ async function real() {
     openItem: (path) => invoke("open_item", { path }),
     revealItem: (path) => invoke("reveal_item", { path }),
     trashItem: (id) => invoke("trash_item", { id }),
+    syncView: (id, depth = 5) => invoke("sync_view", { id, depth }),
     aiContext: (id) => invoke("ai_context", { id }),
     aiAsk: (req) => invoke("ai_ask", { req }),
     aiModels: (provider, baseUrl, apiKey) =>
@@ -40,6 +42,14 @@ async function real() {
     securityStatus: () => invoke("security_status"),
     onProgress: (cb) => {
       const p = listen("scan://progress", (e) => cb(e.payload));
+      return () => p.then((un) => un());
+    },
+    /**
+     * Vues partielles émises pendant un scan en mode progressif. Le backend n'en
+     * envoie que si `startScan` a été appelé avec `live`.
+     */
+    onSnapshot: (cb) => {
+      const p = listen("scan://snapshot", (e) => cb(e.payload));
       return () => p.then((un) => un());
     },
     /**

@@ -2,7 +2,9 @@
 name = "spacesniffer-rs"
 version = "0.1.0"
 description = "Analyseur d'espace disque avec treemap interactive"
-authors = ["you"]
+authors = ["MohamedDaboub"]
+license = "MIT"
+repository = "https://github.com/MohamedDaboub/spacesniffer-rs"
 edition = "2021"
 rust-version = "1.77"
 

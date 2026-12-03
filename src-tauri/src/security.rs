@@ -155,9 +155,33 @@ fn yes() -> bool {
 
 /// Extensions directement exécutables ou interprétées par Windows.
 const EXEC_EXT: &[&str] = &[
-    "exe", "com", "scr", "pif", "bat", "cmd", "msi", "msp", "cpl", "jar", "js", "jse", "vbs",
-    "vbe", "wsf", "wsh", "hta", "ps1", "psm1", "lnk", "reg", "dll", "sys", "gadget", "msc",
-    "application", "appref-ms",
+    "exe",
+    "com",
+    "scr",
+    "pif",
+    "bat",
+    "cmd",
+    "msi",
+    "msp",
+    "cpl",
+    "jar",
+    "js",
+    "jse",
+    "vbs",
+    "vbe",
+    "wsf",
+    "wsh",
+    "hta",
+    "ps1",
+    "psm1",
+    "lnk",
+    "reg",
+    "dll",
+    "sys",
+    "gadget",
+    "msc",
+    "application",
+    "appref-ms",
 ];
 
 /// Extensions qui, dans un nom à double extension, servent d'appât.
@@ -183,24 +207,55 @@ const KNOWN_HASHES: &[(&str, &str)] = &[(
 
 /// Marqueurs Unicode de réécriture bidirectionnelle : `photo\u{202E}gpj.exe`
 /// s'affiche « photoexe.jpg » dans l'explorateur.
-const BIDI_TRICKS: &[char] = &['\u{202A}', '\u{202B}', '\u{202D}', '\u{202E}', '\u{200F}', '\u{2066}', '\u{2067}', '\u{2068}'];
+const BIDI_TRICKS: &[char] = &[
+    '\u{202A}', '\u{202B}', '\u{202D}', '\u{202E}', '\u{200F}', '\u{2066}', '\u{2067}', '\u{2068}',
+];
 
 /// Interpréteurs souvent utilisés pour lancer une charge sans écrire d'exécutable.
 const LOLBINS: &[&str] = &[
-    "powershell", "pwsh", "mshta", "rundll32", "regsvr32", "wscript", "cscript", "certutil",
-    "bitsadmin", "msiexec", "installutil", "curl.exe", "conhost",
+    "powershell",
+    "pwsh",
+    "mshta",
+    "rundll32",
+    "regsvr32",
+    "wscript",
+    "cscript",
+    "certutil",
+    "bitsadmin",
+    "msiexec",
+    "installutil",
+    "curl.exe",
+    "conhost",
 ];
 
 /// Domaines dont le détournement dans `hosts` neutralise la sécurité.
 const SECURITY_DOMAINS: &[&str] = &[
-    "windowsupdate", "microsoft.com", "msftncsi", "defender", "avast", "avg.com", "kaspersky",
-    "bitdefender", "malwarebytes", "eset", "norton", "mcafee", "sophos", "trendmicro",
-    "virustotal", "sourceforge",
+    "windowsupdate",
+    "microsoft.com",
+    "msftncsi",
+    "defender",
+    "avast",
+    "avg.com",
+    "kaspersky",
+    "bitdefender",
+    "malwarebytes",
+    "eset",
+    "norton",
+    "mcafee",
+    "sophos",
+    "trendmicro",
+    "virustotal",
+    "sourceforge",
 ];
 
 /// Dossiers ignorés du walk : gros, entièrement gérés par Windows, et déjà
 /// couverts par Defender lui-même.
-const SKIP_DIRS: &[&str] = &["winsxs", "driverstore", "system volume information", "$windows.~ws"];
+const SKIP_DIRS: &[&str] = &[
+    "winsxs",
+    "driverstore",
+    "system volume information",
+    "$windows.~ws",
+];
 
 // ══════════════════════════════ Outils processus ══════════════════════════════
 
@@ -299,8 +354,16 @@ fn b64(data: &[u8]) -> String {
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(T[(n >> 18 & 63) as usize] as char);
         out.push(T[(n >> 12 & 63) as usize] as char);
-        out.push(if c.len() > 1 { T[(n >> 6 & 63) as usize] as char } else { '=' });
-        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6 & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -554,7 +617,10 @@ pub fn run(app: AppHandle, cancel: Arc<AtomicBool>, req: SecRequest) -> SecRepor
 // ─────────────────────────────── Zones à risque ───────────────────────────────
 
 fn env_path(key: &str) -> Option<PathBuf> {
-    std::env::var(key).ok().map(PathBuf::from).filter(|p| p.is_dir())
+    std::env::var(key)
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
 }
 
 /// En mode « tout le PC », on n'ouvre pas chaque octet du disque : on cible les
@@ -574,7 +640,13 @@ fn risk_zones() -> Vec<PathBuf> {
     push(env_path("PUBLIC"));
     push(env_path("ProgramData"));
     if let Some(home) = env_path("USERPROFILE") {
-        for sub in ["Downloads", "Desktop", "Documents", "AppData\\Local", "AppData\\Roaming"] {
+        for sub in [
+            "Downloads",
+            "Desktop",
+            "Documents",
+            "AppData\\Local",
+            "AppData\\Roaming",
+        ] {
             let p = home.join(sub);
             if p.is_dir() {
                 push(Some(p));
@@ -600,8 +672,16 @@ fn zone_of(norm: &str) -> Option<(&'static str, Severity)> {
     const ZONES: &[(&str, &str, Severity)] = &[
         ("\\startup", "dossier de démarrage", Severity::High),
         ("\\démarrage", "dossier de démarrage", Severity::High),
-        ("\\appdata\\local\\temp", "dossier temporaire", Severity::Medium),
-        ("\\windows\\temp", "dossier temporaire système", Severity::Medium),
+        (
+            "\\appdata\\local\\temp",
+            "dossier temporaire",
+            Severity::Medium,
+        ),
+        (
+            "\\windows\\temp",
+            "dossier temporaire système",
+            Severity::Medium,
+        ),
         ("\\$recycle.bin", "corbeille", Severity::Medium),
         ("\\appdata\\roaming", "profil d'application", Severity::Low),
         ("\\appdata\\local", "profil local", Severity::Low),
@@ -725,7 +805,10 @@ fn walk_target(s: &mut Scan, root: &Path, full: bool) {
 fn inspect_file(s: &mut Scan, path: &Path, name: &str, name_lower: &str, full: bool) {
     let norm = crate::rules::normalize(&path.to_string_lossy());
     let ext = lower_ext(name_lower);
-    let is_exec = ext.as_deref().map(|e| EXEC_EXT.contains(&e)).unwrap_or(false);
+    let is_exec = ext
+        .as_deref()
+        .map(|e| EXEC_EXT.contains(&e))
+        .unwrap_or(false);
     let zone = zone_of(&norm);
     let mut suspicious = false;
 
@@ -916,7 +999,10 @@ fn check_persistence(s: &mut Scan) {
         ("HKCU", r"Software\Microsoft\Windows\CurrentVersion\RunOnce"),
         ("HKLM", r"Software\Microsoft\Windows\CurrentVersion\Run"),
         ("HKLM", r"Software\Microsoft\Windows\CurrentVersion\RunOnce"),
-        ("HKLM", r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
+        (
+            "HKLM",
+            r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+        ),
     ];
 
     for (hive_name, sub) in KEYS {
@@ -948,10 +1034,7 @@ fn check_persistence(s: &mut Scan) {
                     Severity::High,
                     format!("« {name} » démarre depuis un dossier temporaire"),
                 ),
-                (_, Some(bin)) => (
-                    Severity::Medium,
-                    format!("« {name} » démarre via {bin}"),
-                ),
+                (_, Some(bin)) => (Severity::Medium, format!("« {name} » démarre via {bin}")),
                 _ => (Severity::Info, format!("« {name} » démarre avec Windows")),
             };
 
@@ -1042,7 +1125,9 @@ fn check_path_acl(s: &mut Scan) {
         return;
     };
     let system_roots = [
-        crate::rules::normalize(&std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())),
+        crate::rules::normalize(
+            &std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()),
+        ),
         "c:\\program files".to_string(),
         "c:\\program files (x86)".to_string(),
     ];

@@ -382,6 +382,7 @@ function trailOf(id) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let progressCb = null;
+let snapshotCb = null;
 let cancelled = false;
 
 export const mock = {
@@ -389,7 +390,7 @@ export const mock = {
 
   async listDrives() {
     return [
-      { path: "C:\\", label: "Système (C:)", total: 1023 * 1024 ** 3, free: 128 * 1024 ** 3, removable: false },
+      { path: "C:\\", label: "Système (C:)", total: 1023 * 1024 ** 3, free: 93 * 1024 ** 3, removable: false },
       { path: "D:\\", label: "Données (D:)", total: 2047 * 1024 ** 3, free: 1340 * 1024 ** 3, removable: false },
       { path: "E:\\", label: "Sauvegarde USB", total: 465 * 1024 ** 3, free: 41 * 1024 ** 3, removable: true },
     ];
@@ -403,13 +404,14 @@ export const mock = {
     ];
   },
 
-  async startScan(path) {
+  async startScan(path, live = false, opts = {}) {
     cancelled = false;
     build(path.replace(/[\\/]+$/, "") + "\\");
     // Fausse progression pour montrer l'écran d'analyse.
     const total = NODES.length;
+    const delay = opts.skipDeniedProbe || (opts.threads && opts.threads >= 16) ? 55 : 90;
     for (let step = 0; step < 14 && !cancelled; step++) {
-      await sleep(90);
+      await sleep(delay);
       const done = Math.round((total * (step + 1)) / 14);
       if (progressCb) {
         progressCb({
@@ -417,6 +419,14 @@ export const mock = {
           dirs: Math.round(done * 0.07),
           bytes: Math.round((NODES[0].size * (step + 1)) / 14),
           current: pathOf(Math.min(done, total - 1)),
+        });
+      }
+      // Mode progressif : on simule la carte qui se remplit en dévoilant de
+      // plus en plus de niveaux, faute de pouvoir simuler un walk réel.
+      if (live && snapshotCb) {
+        snapshotCb({
+          node: buildView(0, Math.max(1, Math.round(((step + 1) / 14) * OPTS.maxDepth))),
+          trail: trailOf(0),
         });
       }
     }
@@ -430,7 +440,7 @@ export const mock = {
       totalBytes: NODES[0].size,
       diskTotal: 1023 * 1024 ** 3,
       diskFree: 1023 * 1024 ** 3 - NODES[0].size,
-      deniedDirs: NODES.filter((n) => n.denied).length,
+      deniedDirs: opts.skipDeniedProbe ? 0 : NODES.filter((n) => n.denied).length,
       elevated: false,
     };
   },
@@ -516,14 +526,29 @@ export const mock = {
   async trashItem(id) {
     const n = NODES[id];
     const freed = n.size;
+    const filesRemoved = n.isDir ? n.files : 1;
     let cur = n.parent;
     NODES[n.parent].children = NODES[n.parent].children.filter((c) => c !== id);
     while (cur !== null) {
-      NODES[cur].size -= freed;
+      NODES[cur].size = Math.max(0, NODES[cur].size - freed);
+      NODES[cur].files = Math.max(0, (NODES[cur].files || 0) - filesRemoved);
       cur = NODES[cur].parent;
     }
     n.size = 0;
+    n.files = 0;
     return freed;
+  },
+  async syncView(id, depth = 5) {
+    return {
+      changed: false,
+      removed: 0,
+      freed: 0,
+      view: { node: buildView(id, depth), trail: trailOf(id) },
+      totalBytes: NODES[0].size,
+      scannedFiles: NODES.filter((n) => !n.isDir && n.size > 0).length,
+      diskTotal: 1023 * 1024 ** 3,
+      diskFree: 1023 * 1024 ** 3 - NODES[0].size,
+    };
   },
 
   /* ── Assistant : contexte réel, réponse simulée ─────────────────────────── */
@@ -598,6 +623,13 @@ export const mock = {
     progressCb = cb;
     return () => {
       progressCb = null;
+    };
+  },
+
+  onSnapshot(cb) {
+    snapshotCb = cb;
+    return () => {
+      snapshotCb = null;
     };
   },
 

@@ -19,9 +19,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use model::{
-    Crumb, DriveInfo, ItemHit, NodeResponse, ScanProgress, ScanSummary, Tree,
-};
+use model::{Crumb, DriveInfo, ItemHit, NodeResponse, ScanProgress, ScanSummary, Tree};
 use scanner::ViewOpts;
 
 #[derive(Default)]
@@ -125,12 +123,16 @@ fn quick_targets() -> Vec<DriveInfo> {
     out
 }
 
-/// Lance le scan d'un dossier. Émet `scan://progress` pendant l'exploration.
+/// Lance le scan d'un dossier. Émet `scan://progress` pendant l'exploration et,
+/// si `live` est vrai, `scan://snapshot` — la carte se remplit alors sous les
+/// yeux de l'utilisateur au lieu d'apparaître d'un bloc à la fin.
 #[tauri::command]
 async fn start_scan(
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
+    live: Option<bool>,
+    opts: Option<scanner::ScanOpts>,
 ) -> Cmd<ScanSummary> {
     if state.busy.swap(true, Ordering::SeqCst) {
         return Err("Un scan est déjà en cours.".into());
@@ -142,19 +144,38 @@ async fn start_scan(
     let slot = state.tree.clone();
     let root = PathBuf::from(&path);
     let emitter = app.clone();
+    let snapshotter = app.clone();
+    let mut scan_opts = opts.unwrap_or_default();
+    if let Some(l) = live {
+        scan_opts.live = l;
+    }
 
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        scanner::scan(&root, cancel, move |files, dirs, bytes, current| {
-            let _ = emitter.emit(
-                "scan://progress",
-                ScanProgress {
-                    files,
-                    dirs,
-                    bytes,
-                    current: current.to_string_lossy().into_owned(),
-                },
-            );
-        })
+        scanner::scan(
+            &root,
+            cancel,
+            scan_opts,
+            move |files, dirs, bytes, current| {
+                let _ = emitter.emit(
+                    "scan://progress",
+                    ScanProgress {
+                        files,
+                        dirs,
+                        bytes,
+                        current: current.to_string_lossy().into_owned(),
+                    },
+                );
+            },
+            move |tree| {
+                let _ = snapshotter.emit(
+                    "scan://snapshot",
+                    NodeResponse {
+                        node: scanner::build_view(tree, 0, scanner::live_opts()),
+                        trail: scanner::trail_of(tree, 0),
+                    },
+                );
+            },
+        )
     })
     .await;
 
@@ -226,7 +247,11 @@ fn expand_node(state: State<'_, AppState>, id: i64) -> Cmd<NodeResponse> {
 fn locked_items(state: State<'_, AppState>, id: i64, limit: Option<usize>) -> Cmd<Vec<ItemHit>> {
     with_tree(&state, |tree| {
         let id = node_id(tree, id)?;
-        Ok(scanner::locked_items(tree, id, limit.unwrap_or(60).min(500)))
+        Ok(scanner::locked_items(
+            tree,
+            id,
+            limit.unwrap_or(60).min(500),
+        ))
     })
 }
 
@@ -282,7 +307,11 @@ fn node_details(state: State<'_, AppState>, id: i64) -> Cmd<Details> {
 fn largest_files(state: State<'_, AppState>, id: i64, limit: Option<usize>) -> Cmd<Vec<ItemHit>> {
     with_tree(&state, |tree| {
         let id = node_id(tree, id)?;
-        Ok(scanner::largest_files(tree, id, limit.unwrap_or(15).min(200)))
+        Ok(scanner::largest_files(
+            tree,
+            id,
+            limit.unwrap_or(15).min(200),
+        ))
     })
 }
 
@@ -455,7 +484,8 @@ async fn security_scan(
 
     let cancel = state.sec_cancel.clone();
     let busy = state.sec_busy.clone();
-    let joined = tauri::async_runtime::spawn_blocking(move || security::run(app, cancel, req)).await;
+    let joined =
+        tauri::async_runtime::spawn_blocking(move || security::run(app, cancel, req)).await;
 
     // Le drapeau doit retomber même si le fil a paniqué, sinon plus aucune
     // analyse ne serait possible jusqu'au redémarrage de l'application.
@@ -554,6 +584,84 @@ fn trash_item(state: State<'_, AppState>, id: i64) -> Cmd<u64> {
     Ok(tree.detach(id))
 }
 
+/// Vérifie rapidement si des éléments de la vue courante ont été supprimés ou
+/// modifiés à l'extérieur de l'application (ex. Explorateur Windows) et met
+/// l'arbre à jour sans relancer un scan complet.
+#[tauri::command]
+fn sync_view(state: State<'_, AppState>, id: u32, depth: Option<u32>) -> Cmd<model::SyncResponse> {
+    let mut guard = state.tree.lock().map_err(|_| "état corrompu".to_string())?;
+    let tree = guard.as_mut().ok_or("Aucun scan en mémoire.")?;
+    if (id as usize) >= tree.nodes.len() {
+        return Err("Nœud introuvable.".into());
+    }
+
+    let mut changed = false;
+    let mut removed = 0u64;
+    let mut freed = 0u64;
+
+    // Si le dossier affiché lui-même a été supprimé, remonter au premier ancêtre existant.
+    let mut view_id = id;
+    while view_id > 0 && !tree.path_of(view_id).exists() {
+        let parent = tree.nodes[view_id as usize].parent.unwrap_or(0);
+        freed += tree.detach(view_id);
+        removed += 1;
+        changed = true;
+        view_id = parent;
+    }
+
+    // Parcours en largeur borné (max 500 vérifications) des enfants visibles.
+    let max_depth = depth.unwrap_or(4).min(5);
+    let mut queue = std::collections::VecDeque::from([(view_id, 0u32)]);
+    let mut checks = 0usize;
+    while let Some((cur, d)) = queue.pop_front() {
+        if d >= max_depth || checks >= 500 {
+            continue;
+        }
+        let children = tree.nodes[cur as usize].children.clone();
+        for child_id in children {
+            if checks >= 500 {
+                break;
+            }
+            checks += 1;
+            let path = tree.path_of(child_id);
+            match std::fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    freed += tree.detach(child_id);
+                    removed += 1;
+                    changed = true;
+                }
+                Ok(meta) => {
+                    if tree.nodes[child_id as usize].is_dir {
+                        queue.push_back((child_id, d + 1));
+                    } else if tree.resize_file(child_id, meta.len()) {
+                        changed = true;
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    let (disk_total, disk_free) = disk_usage_for(&tree.root_path);
+    let opts = ViewOpts {
+        max_depth: depth.unwrap_or(5).clamp(2, 8),
+        ..ViewOpts::default()
+    };
+    Ok(model::SyncResponse {
+        changed,
+        removed,
+        freed,
+        view: NodeResponse {
+            node: scanner::build_view(tree, view_id, opts),
+            trail: scanner::trail_of(tree, view_id),
+        },
+        total_bytes: tree.root().size,
+        scanned_files: tree.scanned_files,
+        disk_total,
+        disk_free,
+    })
+}
+
 // ------------------------------------------------------------------ helpers
 
 /// Ouvre la fenêtre proportionnellement à l'écran courant.
@@ -593,22 +701,114 @@ fn disk_usage_for(root: &Path) -> (Option<u64>, Option<u64>) {
     }
 }
 
-fn spawn_shell(path: &str, select: bool) -> Cmd<()> {
-    let p = Path::new(path);
-    if !p.exists() {
-        return Err("Le chemin n'existe plus.".into());
+/// Remet un chemin « humain » dans une forme que l'explorateur accepte.
+///
+/// Les chemins ne viennent plus seulement de l'arbre scanné : l'assistant en
+/// cite aussi dans ses réponses, avec des variables d'environnement, des barres
+/// obliques ou un séparateur final. On nettoie tout ça avant de tenter quoi que
+/// ce soit.
+fn tidy_path(raw: &str) -> String {
+    let mut s = raw.trim().trim_matches('"').to_string();
+    // Préfixe « verbatim » (\\?\C:\...) : utile à l'API Win32, refusé par le shell.
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        s = rest.to_string();
     }
-    shell_open(p, select)
+    if cfg!(target_os = "windows") {
+        s = s.replace('/', "\\");
+        s = expand_env(&s);
+        // Séparateur final, sauf pour une racine de volume (« C:\ ») qui en a besoin.
+        while s.len() > 3 && s.ends_with('\\') {
+            s.pop();
+        }
+    }
+    s
+}
+
+/// Développe les `%VARIABLES%` d'un chemin, en laissant intactes celles qui
+/// n'existent pas — un `%FOO%` inventé par le modèle ne doit pas disparaître
+/// silencieusement du chemin testé.
+fn expand_env(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) => {
+                let name = &after[..end];
+                match std::env::var(name) {
+                    Ok(v) => out.push_str(&v),
+                    Err(_) => {
+                        out.push('%');
+                        out.push_str(name);
+                        out.push('%');
+                    }
+                }
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('%');
+                rest = after;
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Ouvre le chemin, ou à défaut son ancêtre existant le plus proche.
+///
+/// Un chemin cité par l'assistant peut avoir disparu, ou ne jamais avoir existé
+/// tel quel (dossier propre à une autre machine). Plutôt que de renvoyer une
+/// erreur sèche, on remonte jusqu'au dossier parent réellement présent : c'est
+/// ce que l'utilisateur voulait voir dans la quasi-totalité des cas. La
+/// sélection n'a alors plus lieu d'être — on se contente d'ouvrir le dossier.
+fn spawn_shell(path: &str, select: bool) -> Cmd<()> {
+    let tidy = tidy_path(path);
+    let p = Path::new(&tidy);
+    if p.exists() {
+        return shell_open(p, select);
+    }
+    let mut cursor = p.parent();
+    while let Some(dir) = cursor {
+        if dir.as_os_str().is_empty() {
+            break;
+        }
+        if dir.exists() {
+            return shell_open(dir, false);
+        }
+        cursor = dir.parent();
+    }
+    Err("Le chemin n'existe plus.".into())
 }
 
 #[cfg(target_os = "windows")]
 fn shell_open(p: &Path, select: bool) -> Cmd<()> {
-    let mut cmd = std::process::Command::new("explorer.exe");
-    if select {
-        // `/select,` exige que le chemin soit collé au commutateur : un seul argument.
-        cmd.arg(format!("/select,{}", p.display()));
+    use std::os::windows::process::CommandExt;
+
+    let target = p.display().to_string();
+    // Une racine de volume n'a pas d'élément à sélectionner dans un parent.
+    let select = select && p.parent().is_some();
+    // Guillemets seulement si nécessaire : ils sont indispensables dès qu'il y a
+    // une espace, mais nuisibles derrière une barre oblique finale (« C:\ »).
+    let quoted = if target.contains(' ') {
+        format!("\"{target}\"")
     } else {
-        cmd.arg(p);
+        target
+    };
+    let mut cmd = std::process::Command::new("explorer.exe");
+    // `raw_arg` et pas `arg` : explorer.exe analyse lui-même sa ligne de
+    // commande. Si Rust met des guillemets autour de tout l'argument — ce qu'il
+    // fait dès que le chemin contient une espace — la ligne devient
+    // `"/select,C:\Program Files\x"`, le commutateur n'est plus reconnu, et
+    // l'explorateur ouvre le dossier Documents à la place. On écrit donc la
+    // ligne nous-mêmes, en ne citant que le chemin.
+    if select {
+        // `/select,` exige que le chemin soit collé au commutateur.
+        cmd.raw_arg(format!("/select,{quoted}"));
+    } else {
+        cmd.raw_arg(quoted);
     }
     // explorer.exe renvoie un code non nul même quand tout s'est bien passé :
     // on ne teste que l'échec du lancement.
@@ -662,6 +862,7 @@ pub fn run() {
             open_item,
             reveal_item,
             trash_item,
+            sync_view,
             ai_context,
             ai_ask,
             ai_models,
@@ -673,4 +874,31 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("erreur au démarrage de l'application Tauri");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expand_env_leaves_unknown_variables_alone() {
+        std::env::set_var("SS_TEST_HOME", r"C:\Users\test");
+        assert_eq!(
+            expand_env(r"%SS_TEST_HOME%\Temp"),
+            r"C:\Users\test\Temp".to_string()
+        );
+        assert_eq!(expand_env(r"%SS_NOPE%\x"), r"%SS_NOPE%\x".to_string());
+        assert_eq!(expand_env("100 % plein"), "100 % plein".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn tidy_path_normalizes_windows_paths() {
+        assert_eq!(tidy_path(r"  C:\Windows\Temp\  "), r"C:\Windows\Temp");
+        assert_eq!(tidy_path(r#""C:/Windows/Temp""#), r"C:\Windows\Temp");
+        assert_eq!(tidy_path(r"\\?\C:\Windows"), r"C:\Windows");
+        // La racine d'un volume garde son séparateur : « C: » seul désigne
+        // le répertoire courant du lecteur, pas sa racine.
+        assert_eq!(tidy_path(r"C:\"), r"C:\");
+    }
 }

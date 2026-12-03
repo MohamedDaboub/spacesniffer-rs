@@ -20,7 +20,7 @@ use std::time::Duration;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiRequest {
-    /// `ollama` | `gemini` | `deepseek` | `anthropic` | `openai`
+    /// `ollama` | `openwebui` | `gemini` | `deepseek` | `anthropic` | `openai`
     pub provider: String,
     pub base_url: String,
     pub model: String,
@@ -45,6 +45,24 @@ fn trim_url(url: &str) -> &str {
     url.trim().trim_end_matches('/')
 }
 
+/// Fournisseurs pour lesquels une clé est indispensable.
+///
+/// Ollama et les serveurs « compatibles OpenAI » en sont absents à dessein :
+/// Ollama en local n'authentifie rien, mais **derrière un proxy** (Nginx,
+/// Caddy, Cloudflare Access) ou exposé par Open WebUI, il attend un jeton
+/// `Bearer`. La clé y est donc facultative et envoyée seulement si elle est
+/// renseignée — même chose pour LM Studio, vLLM ou llama.cpp en local.
+const KEY_REQUIRED: &[&str] = &["gemini", "deepseek", "anthropic", "openwebui"];
+
+/// En-tête `Authorization` seulement si une clé a été saisie.
+fn optional_bearer(api_key: &str) -> Vec<(&'static str, String)> {
+    if api_key.trim().is_empty() {
+        Vec::new()
+    } else {
+        vec![("authorization", format!("Bearer {}", api_key.trim()))]
+    }
+}
+
 /// Gemini nomme ses modèles `models/gemini-2.5-flash` dans les listings mais
 /// attend `gemini-2.5-flash` dans l'URL. On accepte les deux écritures.
 fn bare_model(model: &str) -> &str {
@@ -57,6 +75,11 @@ fn net_error(provider: &str, base: &str, e: reqwest::Error) -> String {
         if provider == "ollama" {
             return format!(
                 "Impossible de joindre Ollama sur {base}. Vérifiez qu'il tourne (« ollama serve ») et que le modèle est téléchargé (« ollama pull <modèle> »)."
+            );
+        }
+        if provider == "openwebui" {
+            return format!(
+                "Impossible de joindre Open WebUI sur {base}. Vérifiez l'adresse du serveur (port 3000 par défaut) et qu'il est accessible depuis cette machine."
             );
         }
         return format!("Impossible de joindre {base} — connexion refusée ou expirée.");
@@ -111,7 +134,7 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
                     { "role": "user", "content": req.prompt }
                 ]
             }),
-            vec![],
+            optional_bearer(&req.api_key),
         ),
         "anthropic" => (
             format!("{base}/v1/messages"),
@@ -142,9 +165,16 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
             }),
             vec![("x-goog-api-key", req.api_key.clone())],
         ),
-        // DeepSeek expose une API strictement compatible OpenAI.
-        "openai" | "deepseek" => (
-            format!("{base}/v1/chat/completions"),
+        // DeepSeek expose une API strictement compatible OpenAI. Open WebUI
+        // aussi, mais sous `/api/…` au lieu de `/v1/…` : c'est le point d'entrée
+        // que sert son proxy, avec la clé personnelle de l'utilisateur
+        // (Paramètres > Compte > Clés API) comme jeton `Bearer`.
+        "openai" | "deepseek" | "openwebui" => (
+            if req.provider == "openwebui" {
+                format!("{base}/api/chat/completions")
+            } else {
+                format!("{base}/v1/chat/completions")
+            },
             json!({
                 "model": req.model,
                 "max_tokens": max_tokens,
@@ -154,12 +184,12 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
                     { "role": "user", "content": req.prompt }
                 ]
             }),
-            vec![("authorization", format!("Bearer {}", req.api_key))],
+            optional_bearer(&req.api_key),
         ),
         other => return Err(format!("Fournisseur inconnu : {other}")),
     };
 
-    if req.provider != "ollama" && req.api_key.trim().is_empty() {
+    if KEY_REQUIRED.contains(&req.provider.as_str()) && req.api_key.trim().is_empty() {
         return Err("Aucune clé API renseignée pour ce fournisseur.".into());
     }
 
@@ -207,7 +237,10 @@ pub async fn ask(req: AiRequest) -> Result<String, String> {
         .ok_or_else(|| {
             // Un blocage de sécurité Gemini renvoie 200 avec un corps sans texte :
             // sans ce détail, l'utilisateur ne voit qu'un échec inexpliqué.
-            match value.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
+            match value
+                .pointer("/promptFeedback/blockReason")
+                .and_then(Value::as_str)
+            {
                 Some(r) => format!("Le fournisseur a bloqué la requête (motif : {r})."),
                 None => "Réponse du modèle vide ou dans un format inattendu.".to_string(),
             }
@@ -227,8 +260,11 @@ pub async fn list_models(
 
     match provider.as_str() {
         "ollama" => {
-            let res = http
-                .get(format!("{base}/api/tags"))
+            let mut call = http.get(format!("{base}/api/tags"));
+            for (k, v) in optional_bearer(&api_key) {
+                call = call.header(k, v);
+            }
+            let res = call
                 .send()
                 .await
                 .map_err(|e| net_error("ollama", &base, e))?;
@@ -276,10 +312,20 @@ pub async fn list_models(
             models.sort();
             Ok(models)
         }
-        "openai" | "deepseek" => {
-            let res = http
-                .get(format!("{base}/v1/models"))
-                .header("authorization", format!("Bearer {api_key}"))
+        // Open WebUI publie sa liste sous `/api/models` — la même charge utile
+        // que l'API OpenAI, mais elle agrège tous les modèles servis par
+        // l'instance (Ollama local, OpenAI relayé, moteurs personnalisés).
+        "openai" | "deepseek" | "openwebui" => {
+            let url = if provider == "openwebui" {
+                format!("{base}/api/models")
+            } else {
+                format!("{base}/v1/models")
+            };
+            let mut call = http.get(url);
+            for (k, v) in optional_bearer(&api_key) {
+                call = call.header(k, v);
+            }
+            let res = call
                 .send()
                 .await
                 .map_err(|e| net_error(&provider, &base, e))?;

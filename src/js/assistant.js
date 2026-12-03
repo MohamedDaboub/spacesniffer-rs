@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Assistant « puis-je supprimer ça ? ».
  *
  * Tout ce qui est configuration vit ici, côté frontend : fournisseur, URL,
@@ -10,62 +10,83 @@
 
 import { api } from "./api.js";
 import * as fmt from "./format.js";
+import { t } from "./i18n.js";
 
 const STORE_KEY = "spacesniffer.assistant";
 
 /**
  * Fournisseurs proposés dans le sélecteur des réglages.
  *
- * `group` pilote les `<optgroup>` : les trois moteurs mis en avant d'abord,
- * les compatibles historiques ensuite. Aucun n'installe quoi que ce soit —
- * Ollama en particulier doit être démarré par l'utilisateur, l'application se
- * contente de s'y connecter.
+ * `groupKey` pilote les `<optgroup>` : les moteurs mis en avant d'abord, le
+ * serveur auto-hébergé ensuite, les compatibles historiques en dernier. Aucun
+ * n'installe quoi que ce soit — Ollama en particulier doit être démarré par
+ * l'utilisateur, l'application se contente de s'y connecter.
+ *
+ * Deux drapeaux distincts pour la clé :
+ *   - `needsKey`     : sans elle, la configuration est invalide (services payants).
+ *   - `optionalKey`  : le champ reste affiché, mais vide est légitime. C'est le
+ *     cas d'un Ollama exposé derrière un proxy authentifié ou d'un LM Studio
+ *     local — ils acceptent un `Bearer` sans jamais l'exiger.
  */
 export const PROVIDERS = {
   gemini: {
-    label: "Gemini — Google",
-    group: "Moteurs",
+    label: "Google Gemini",
+    groupKey: "prov.group.engines",
     baseUrl: "https://generativelanguage.googleapis.com",
     model: "gemini-2.5-flash",
     needsKey: true,
-    note: "Rapide et généreux en quota gratuit. La clé se crée en une minute sur Google AI Studio.",
-    docs: "Clé depuis aistudio.google.com/apikey. « Détecter » liste les modèles autorisés par votre clé.",
+    noteKey: "prov.gemini.note",
+    docsKey: "prov.gemini.docs",
   },
   deepseek: {
     label: "DeepSeek",
-    group: "Moteurs",
+    groupKey: "prov.group.engines",
     baseUrl: "https://api.deepseek.com",
     model: "deepseek-chat",
     needsKey: true,
-    note: "API compatible OpenAI, tarif très bas. « deepseek-chat » suffit largement ici.",
-    docs: "Clé au format sk-… depuis platform.deepseek.com.",
+    noteKey: "prov.deepseek.note",
+    docsKey: "prov.deepseek.docs",
   },
   ollama: {
-    label: "Ollama — modèle local",
-    group: "Moteurs",
+    label: "Ollama",
+    groupKey: "prov.group.self",
     baseUrl: "http://localhost:11434",
     model: "llama3.2",
     needsKey: false,
-    note: "Rien ne sort de la machine. À vous de lancer « ollama serve » puis « ollama pull llama3.2 » : l'application ne l'installe pas.",
-    docs: "Modèles conseillés : llama3.2, qwen2.5:7b, mistral-nemo.",
+    optionalKey: true,
+    noteKey: "prov.ollama.note",
+    docsKey: "prov.ollama.docs",
+  },
+  // Beaucoup d'utilisateurs n'exposent pas Ollama directement : ils installent
+  // Open WebUI devant, et n'ont donc qu'une adresse d'interface et une clé
+  // personnelle. C'est cette configuration-là que cette entrée couvre.
+  openwebui: {
+    label: "Open WebUI",
+    groupKey: "prov.group.self",
+    baseUrl: "http://localhost:3000",
+    model: "llama3.2:latest",
+    needsKey: true,
+    noteKey: "prov.openwebui.note",
+    docsKey: "prov.openwebui.docs",
   },
   anthropic: {
-    label: "Anthropic — Claude",
-    group: "Autres services compatibles",
+    label: "Anthropic Claude",
+    groupKey: "prov.group.other",
     baseUrl: "https://api.anthropic.com",
     model: "claude-sonnet-5",
     needsKey: true,
-    note: "La clé est stockée en clair dans le profil local de l'application, comme n'importe quel réglage.",
-    docs: "Clé au format sk-ant-…",
+    noteKey: "prov.anthropic.note",
+    docsKey: "prov.anthropic.docs",
   },
   openai: {
-    label: "OpenAI ou compatible",
-    group: "Autres services compatibles",
+    label: "OpenAI / compatible",
+    groupKey: "prov.group.other",
     baseUrl: "https://api.openai.com",
     model: "gpt-4o-mini",
-    needsKey: true,
-    note: "Compatible avec tout serveur exposant /v1/chat/completions (LM Studio, vLLM, Groq, OpenRouter…).",
-    docs: "Pour LM Studio : http://localhost:1234",
+    needsKey: false,
+    optionalKey: true,
+    noteKey: "prov.openai.note",
+    docsKey: "prov.openai.docs",
   },
 };
 
@@ -118,8 +139,17 @@ Consignes impératives :
 - Ne recommande JAMAIS de supprimer manuellement un composant système, un pilote, une ruche de registre, un fichier verrouillé par Windows, ou le contenu de WinSxS et Windows\\Installer.
 - Quand une méthode officielle existe (désinstalleur, Nettoyage de disque, Assistant Stockage, launcher de jeu, « npm cache clean »…), mets-la dans "alternative" et préfère-la.
 - Appuie-toi sur le chemin réel, le nom, la taille et le contenu listé. N'invente pas ce que tu ne vois pas.
+- Chaque fois que tu désignes un emplacement, écris son chemin Windows ABSOLU et entoure-le d'accents graves, par exemple \`C:\\Users\\Nom\\AppData\\Local\\Temp\`. L'application les transforme en liens : un clic ouvre l'explorateur dessus. N'écris entre accents graves que des chemins réels, tirés de la fiche technique — pas d'exemple générique, pas de nom d'utilisateur inventé (utilise \`%USERPROFILE%\` ou \`%LOCALAPPDATA%\` si tu ne connais pas le nom).
 - "confidence" est un entier de 0 à 100. "reasons" contient 2 à 4 arguments courts.
-- "title" fait 8 mots maximum, "summary" 2 phrases maximum. Écris en français, sans jargon inutile.`;
+- "title" fait 8 mots maximum, "summary" 2 phrases maximum.
+`;
+
+/**
+ * L'invite système reste en français — c'est une consigne technique, et les
+ * modèles la suivent quelle que soit la langue. Seule la **langue de la
+ * réponse** doit varier : elle est imposée ici, d'après l'interface.
+ */
+const system = () => `${SYSTEM}- ${t("ai.answerLang")}`;
 
 /** Met la fiche technique en forme pour le modèle. */
 function describe(ctx) {
@@ -170,7 +200,7 @@ function normalize(parsed, raw) {
     return {
       verdict: "unknown",
       confidence: null,
-      title: "Réponse libre du modèle",
+      title: t("ai.freeform"),
       summary: raw.trim().slice(0, 900),
       reasons: [],
       recommendation: "",
@@ -203,7 +233,7 @@ function normalize(parsed, raw) {
 export async function ask(id, question, history = []) {
   const settings = loadSettings();
   if (!isReady(settings)) {
-    throw new Error("Assistant non configuré — ouvrez les réglages pour choisir un modèle.");
+    throw new Error(t("ai.notReady"));
   }
   const backend = await api();
   const ctx = await backend.aiContext(id);
@@ -221,7 +251,7 @@ export async function ask(id, question, history = []) {
     baseUrl: settings.baseUrl,
     model: settings.model,
     apiKey: settings.apiKey,
-    system: SYSTEM,
+    system: system(),
     prompt: parts.join("\n"),
     maxTokens: 800,
   });

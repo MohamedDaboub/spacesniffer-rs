@@ -1,4 +1,4 @@
-//! Structures de données partagées entre le scanner, le moteur de règles et l'IPC.
+﻿//! Structures de données partagées entre le scanner, le moteur de règles et l'IPC.
 
 use crate::rules::Rule;
 use serde::Serialize;
@@ -99,13 +99,17 @@ impl Tree {
     }
 
     /// Retire un nœud de l'arbre et décrémente la taille de tous ses ancêtres.
-    /// Utilisé après une mise à la corbeille pour que l'UI reste cohérente sans rescan.
+    /// Utilisé après une mise à la corbeille ou une suppression externe détectée.
     pub fn detach(&mut self, id: u32) -> u64 {
-        if id == 0 {
+        if id == 0 || id as usize >= self.nodes.len() {
             return 0;
         }
         let freed = self.nodes[id as usize].size;
-        let files = self.nodes[id as usize].files;
+        let files = if self.nodes[id as usize].is_dir {
+            self.nodes[id as usize].files
+        } else {
+            1
+        };
         let parent = self.nodes[id as usize].parent;
         if let Some(p) = parent {
             self.nodes[p as usize].children.retain(|&c| c != id);
@@ -117,14 +121,38 @@ impl Tree {
             n.files = n.files.saturating_sub(files);
             cur = n.parent;
         }
+        self.scanned_files = self.scanned_files.saturating_sub(files);
         self.nodes[id as usize].size = 0;
         self.nodes[id as usize].files = 0;
         freed
     }
+
+    /// Met à jour la taille d'un fichier modifié sur disque et propage l'écart.
+    pub fn resize_file(&mut self, id: u32, new_size: u64) -> bool {
+        if id == 0 || id as usize >= self.nodes.len() || self.nodes[id as usize].is_dir {
+            return false;
+        }
+        let old_size = self.nodes[id as usize].size;
+        if old_size == new_size {
+            return false;
+        }
+        self.nodes[id as usize].size = new_size;
+        let mut cur = self.nodes[id as usize].parent;
+        while let Some(i) = cur {
+            let n = &mut self.nodes[i as usize];
+            if new_size > old_size {
+                n.size = n.size.saturating_add(new_size - old_size);
+            } else {
+                n.size = n.size.saturating_sub(old_size - new_size);
+            }
+            cur = n.parent;
+        }
+        true
+    }
 }
 
 /// Nœud tel qu'envoyé au frontend (JSON). Élagué en profondeur et en largeur.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeView {
     pub id: i64,
@@ -165,17 +193,31 @@ fn is_false(b: &bool) -> bool {
 }
 
 /// Un maillon du fil d'Ariane.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Crumb {
     pub id: i64,
     pub name: String,
 }
 
 /// Réponse d'un `get_node` : le sous-arbre + le chemin de navigation.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct NodeResponse {
     pub node: NodeView,
     pub trail: Vec<Crumb>,
+}
+
+/// Résultat d'une synchronisation légère (`sync_view`) avec le disque.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncResponse {
+    pub changed: bool,
+    pub removed: u64,
+    pub freed: u64,
+    pub view: NodeResponse,
+    pub total_bytes: u64,
+    pub scanned_files: u64,
+    pub disk_total: Option<u64>,
+    pub disk_free: Option<u64>,
 }
 
 /// Résumé renvoyé à la fin d'un scan.

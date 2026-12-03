@@ -13,8 +13,10 @@ automatique selon le risque qu'il y a à supprimer chaque fichier.
 | | |
 |---|---|
 | **Treemap interactive** | Chaque fichier / dossier est un rectangle proportionnel à sa taille. Clic = zoom animé, survol = infobulle (nom, taille, chemin, part de la vue). |
+| **Deux modes d'affichage** | **Progressif** — la carte se dessine pendant l'exploration, comme le SpaceSniffer d'origine — ou **différé**, tout apparaît d'un coup à la fin. Réglages ▸ Affichage. |
+| **Six langues** | Français, anglais, espagnol, allemand, italien et arabe (RTL). Interface *et* moteur de règles, changement instantané sans redémarrage. |
 | **Moteur « safe to delete »** | ~60 règles **nommées** : pas seulement une couleur, mais « Cache de navigateur », « WinSxS — magasin de composants », « Dépendances node_modules »… chacune avec son explication. |
-| **Assistant IA** | Sélecteur de moteur : **Gemini**, **DeepSeek**, **Ollama** (local), plus Anthropic et OpenAI. Il reçoit la fiche réelle de l'élément (chemin, contenu, verdict du moteur) et répond « puis-je supprimer ça ? ». |
+| **Assistant IA** | Sélecteur de moteur : **Gemini**, **DeepSeek**, **Ollama** (local ou serveur distant), **Open WebUI**, plus Anthropic et OpenAI. Il reçoit la fiche réelle de l'élément (chemin, contenu, verdict du moteur) et répond « puis-je supprimer ça ? » dans la langue de l'interface. |
 | **Module Cybersécurité** | Analyse complète du PC ou d'un dossier, interruptible : état et moteur natif de Windows Defender, heuristiques de fichiers (double extension, exécutable déguisé, nom retourné), audit de configuration (pare-feu, `hosts`, démarrage automatique, permissions du `PATH`, chemins de services). |
 | **Zoom paresseux** | L'arbre complet reste côté Rust ; le frontend ne reçoit qu'une vue élaguée et redemande le détail à chaque zoom. Un `C:\` d'1 M de fichiers reste fluide. |
 | **Actions** | Ouvrir, afficher dans l'explorateur, copier le chemin, envoyer à la corbeille (réversible). |
@@ -91,7 +93,9 @@ formats de données. Pratique pour itérer sur le design sans recompiler.
 │     ├─ icons.js            Jeu d'icônes SVG maison (grille 24, currentColor)
 │     ├─ api.js              Pont IPC — bascule sur mock.js hors Tauri
 │     ├─ mock.js             Backend de démonstration
-│     └─ format.js           Formatage FR (octets, nombres, pourcentages)
+│     ├─ i18n.js             Traduction : chargement, `t()`, application au DOM
+│     ├─ i18n/               Un fichier par langue (fr, en, es, de, it)
+│     └─ format.js           Formatage localisé (octets, nombres, pourcentages)
 └─ src-tauri/
    ├─ src/
    │  ├─ main.rs             Point d'entrée
@@ -142,6 +146,22 @@ for i in (1..nodes.len()).rev() {
 
 Aucun chemin complet n'est stocké : ils sont reconstruits à la demande en remontant les
 parents, ce qui divise la mémoire par ~5 sur un disque système.
+
+### Le mode progressif
+
+En mode **différé**, cette passe inversée finale suffit. En mode **progressif**,
+elle arrive trop tard : la carte doit être juste *pendant* le scan. Les tailles
+sont donc remontées au fil de l'eau, une dizaine d'incréments par fichier au lieu
+d'une passe unique à la fin — et la passe inversée est alors sautée, sinon tout
+serait compté deux fois. Le test `le_mode_progressif_totalise_comme_le_mode_classique`
+compare les deux arbres nœud par nœud : sans lui, une double comptabilisation ne
+se verrait pas à l'écran, les tailles seraient simplement « trop grandes ».
+
+Toutes les 700 ms, `scan` construit une vue allégée de l'arbre partiel (4 niveaux,
+3 500 nœuds) et l'émet en `scan://snapshot`. Le frontend la redessine sans fondu —
+un fondu de 280 ms enchaîné trois fois par seconde ferait clignoter la carte en
+permanence. Pendant ce temps la treemap est **inerte** : les identifiants de nœuds
+ne deviennent interrogeables qu'une fois l'arbre déposé côté Rust, à la fin du scan.
 
 ### L'élagage
 
@@ -259,15 +279,33 @@ moteur se choisit dans un menu déroulant :
 
 | Fournisseur | Adresse par défaut | Modèle par défaut | Clé |
 |---|---|---|---|
-| **Gemini** | `https://generativelanguage.googleapis.com` | `gemini-2.5-flash` | [AI Studio](https://aistudio.google.com/apikey) |
-| **DeepSeek** | `https://api.deepseek.com` | `deepseek-chat` | `sk-…` |
-| **Ollama** (local, rien ne sort de la machine) | `http://localhost:11434` | `llama3.2` | — |
-| **Anthropic** | `https://api.anthropic.com` | `claude-sonnet-5` | `sk-ant-…` |
-| **OpenAI ou compatible** (LM Studio, vLLM, Groq, OpenRouter…) | `https://api.openai.com` | `gpt-4o-mini` | `sk-…` |
+| **Google Gemini** | `https://generativelanguage.googleapis.com` | `gemini-2.5-flash` | requise — [AI Studio](https://aistudio.google.com/apikey) |
+| **DeepSeek** | `https://api.deepseek.com` | `deepseek-chat` | requise — `sk-…` |
+| **Ollama** (local ou serveur distant) | `http://localhost:11434` | `llama3.2` | **facultative** |
+| **Open WebUI** (Ollama derrière un serveur) | `http://localhost:3000` | `llama3.2:latest` | requise |
+| **Anthropic Claude** | `https://api.anthropic.com` | `claude-sonnet-5` | requise — `sk-ant-…` |
+| **OpenAI / compatible** (LM Studio, vLLM, Groq, OpenRouter…) | `https://api.openai.com` | `gpt-4o-mini` | **facultative** |
 
 La clé Gemini part dans l'en-tête `x-goog-api-key` et **non** dans le paramètre
 `?key=` : une clé placée dans une URL finit dans les journaux de tous les
 intermédiaires. DeepSeek partage le chemin `/v1/chat/completions` d'OpenAI.
+
+### Ollama sur un serveur
+
+Un Ollama local n'authentifie rien. Dès qu'il est **hébergé** — derrière Nginx,
+Caddy, Cloudflare Access, ou exposé par Open WebUI — il attend un jeton `Bearer`.
+D'où deux entrées et une clé *facultative* plutôt qu'absente :
+
+- **Ollama** avec une adresse distante et une clé : l'application parle
+  directement à l'API Ollama (`/api/chat`, `/api/tags`) et ajoute
+  `Authorization: Bearer …` seulement si le champ est rempli. C'est le cas d'un
+  Ollama derrière un proxy qui exige un jeton.
+- **Open WebUI** : beaucoup d'installations n'exposent pas Ollama du tout, mais
+  l'interface web posée devant. L'application vise alors ses points d'entrée
+  compatibles OpenAI (`/api/chat/completions`, `/api/models`) avec la clé
+  personnelle de l'utilisateur — *Paramètres ▸ Compte ▸ Clés API* dans Open WebUI.
+  « Détecter » y liste tous les modèles servis par l'instance, y compris ceux
+  relayés vers d'autres fournisseurs.
 
 **Ollama n'est pas installé par l'application** : elle se contente de s'y
 connecter. À vous de le démarrer :
@@ -365,6 +403,38 @@ avec la méthode officielle quand elle existe.
 
 ---
 
+---
+
+## Les langues
+
+Cinq dictionnaires dans `src/js/i18n/`, un par langue, **importés statiquement** :
+un `import()` dynamique ferait dépendre le démarrage d'une requête dans la
+webview, ce qui ne vaut pas le risque pour quelques dizaines de Ko. Le français
+est la référence — toute clé absente d'une traduction y retombe plutôt que
+d'afficher un identifiant brut.
+
+Le HTML porte des **clés** (`data-i18n`, `data-i18n-title`,
+`data-i18n-placeholder`, `data-i18n-aria`, `data-i18n-html`) et non du texte : un
+changement de langue repasse simplement sur le DOM. Le texte des boutons vit dans
+un `<span>` dédié, parce que `icons.hydrate()` injecte l'icône SVG en tête du
+bouton et qu'écraser son `textContent` la ferait disparaître.
+
+Les ~60 règles du moteur Rust sont traduites **par leur clé stable**
+(`browser_cache`, `win_sxs`…), avec le texte français du backend en filet : une
+règle ajoutée côté Rust reste lisible sans toucher aux cinq dictionnaires. Les
+unités suivent la langue (`Ko`/`Mo` en français, `KB`/`MB` ailleurs), ainsi que le
+séparateur décimal et le groupement des milliers. L'assistant IA reçoit la
+consigne de répondre dans la langue de l'interface.
+
+Ajouter une langue = déposer un fichier dans `src/js/i18n/` et ajouter une ligne
+à `LANGS` dans `i18n.js`.
+
+**Ce qui reste en français** : les constats du module de sécurité, rédigés à
+l'exécution par `security.rs` avec leurs détails dynamiques. Le panneau l'annonce
+explicitement au lieu de laisser croire à un bug d'affichage.
+
+---
+
 ## Notes
 
 - La suppression passe **toujours** par la corbeille (crate `trash`), jamais par un
@@ -384,4 +454,4 @@ avec la méthode officielle quand elle existe.
 
 ## Licence
 
-MIT.
+[MIT](LICENSE).

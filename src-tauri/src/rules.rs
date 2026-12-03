@@ -59,26 +59,46 @@ rule!(R_WIN_SYSTEM32, "win_system32", Danger, "System32 / SysWOW64",
     "Bibliothèques et exécutables du système. Supprimer un seul fichier ici peut empêcher Windows de démarrer.");
 rule!(R_WIN_SXS, "win_sxs", Danger, "WinSxS — magasin de composants",
     "Contient toutes les versions des composants Windows, y compris celles qui permettent de désinstaller une mise à jour. Sa taille affichée est trompeuse : la plupart des fichiers sont des liens durs déjà comptés ailleurs. Se nettoie uniquement via « DISM /Cleanup-Image /StartComponentCleanup ».");
-rule!(R_WIN_BOOT, "win_boot", Danger, "Fichiers de démarrage",
-    "Chargeur d'amorçage et configuration UEFI/BIOS. Sans eux la machine ne démarre plus du tout.");
+rule!(
+    R_WIN_BOOT,
+    "win_boot",
+    Danger,
+    "Fichiers de démarrage",
+    "Chargeur d'amorçage et configuration UEFI/BIOS. Sans eux la machine ne démarre plus du tout."
+);
 rule!(R_WIN_DRIVERS, "win_drivers", Danger, "Pilotes matériels",
     "Pilotes de périphériques et leur magasin (DriverStore). La désinstallation passe par le Gestionnaire de périphériques, jamais par une suppression de fichier.");
 rule!(R_WIN_REGISTRY, "win_registry", Danger, "Ruches du registre",
     "Base de registre de Windows ou du profil utilisateur. Un fichier corrompu ici et la session ne s'ouvre plus.");
 rule!(R_WIN_SERVICING, "win_servicing", Danger, "Servicing / GAC",
     "Infrastructure de mise à jour et cache d'assemblys .NET. Géré exclusivement par Windows Update.");
-rule!(R_WIN_FONTS, "win_fonts", Danger, "Polices système",
-    "Polices installées. Retirer les polices système casse l'affichage de l'interface.");
+rule!(
+    R_WIN_FONTS,
+    "win_fonts",
+    Danger,
+    "Polices système",
+    "Polices installées. Retirer les polices système casse l'affichage de l'interface."
+);
 rule!(R_WIN_INSTALLER, "win_installer", Danger, "Windows\\Installer",
     "Souvent plusieurs gigaoctets, et pourtant intouchable : ces caches MSI sont nécessaires pour réparer, mettre à jour ou désinstaller les logiciels. Les supprimer casse définitivement les désinstalleurs.");
 rule!(R_WIN_RECOVERY, "win_recovery", Danger, "Récupération / points de restauration",
     "Environnement de récupération et clichés instantanés. C'est votre filet de sécurité : videz-le depuis Protection du système, pas à la main.");
-rule!(R_WIN_EFI, "win_efi", Danger, "Partition système EFI",
-    "Partition d'amorçage UEFI. Toute modification manuelle rend le système non amorçable.");
+rule!(
+    R_WIN_EFI,
+    "win_efi",
+    Danger,
+    "Partition système EFI",
+    "Partition d'amorçage UEFI. Toute modification manuelle rend le système non amorçable."
+);
 rule!(R_SWAPFILE, "swapfile", Danger, "Mémoire virtuelle / veille prolongée",
     "pagefile.sys, hiberfil.sys, swapfile.sys : gérés par Windows et verrouillés en permanence. Pour récupérer cet espace, réduisez le fichier d'échange ou désactivez la veille prolongée (« powercfg /h off »).");
-rule!(R_EXT_SYSTEM, "ext_system", Danger, "Composant système",
-    "Bibliothèque, pilote ou module exécutable dont dépend un logiciel ou Windows lui-même.");
+rule!(
+    R_EXT_SYSTEM,
+    "ext_system",
+    Danger,
+    "Composant système",
+    "Bibliothèque, pilote ou module exécutable dont dépend un logiciel ou Windows lui-même."
+);
 rule!(R_SECURITY, "security", Danger, "Sécurité / antivirus",
     "Définitions et moteur de protection. Les supprimer laisse la machine sans défense (et Windows les rétablira aussitôt).");
 
@@ -137,20 +157,50 @@ rule!(R_RECYCLE_BIN, "recycle_bin", Safe, "Corbeille",
     "Fichiers déjà supprimés qui occupent encore le disque. Videz la corbeille pour récupérer l'espace pour de bon.");
 rule!(R_WINDOWS_OLD, "windows_old", Safe, "Ancienne installation de Windows",
     "Copie de l'installation précédente conservée après une mise à niveau. Souvent 15 à 30 Go. À supprimer via le Nettoyage de disque (« Installations précédentes de Windows ») — mais vous perdez le retour arrière.");
-rule!(R_THUMBNAILS, "thumbnails", Safe, "Miniatures et icônes",
-    "Vignettes de l'explorateur. Reconstruites à la volée à la prochaine ouverture des dossiers.");
-rule!(R_SETUP_LOGS, "setup_logs", Safe, "Journaux d'installation Windows",
-    "Traces des mises à niveau (Panther, inf, DISM). Sans usage une fois l'installation réussie.");
-rule!(R_ERROR_REPORT, "error_report", Safe, "Rapports d'erreur Windows",
-    "File d'attente WER en attente d'envoi à Microsoft. Sans intérêt local.");
-rule!(R_DOWNLOAD_CACHE, "download_cache", Safe, "Téléchargement interrompu",
-    "Fichier partiel laissé par un téléchargement abandonné. Inutilisable en l'état.");
-rule!(R_TEMP_FILE, "temp_file", Safe, "Fichier temporaire",
-    "Fichier de travail (.tmp, .temp) laissé derrière par une application.");
+rule!(
+    R_THUMBNAILS,
+    "thumbnails",
+    Safe,
+    "Miniatures et icônes",
+    "Vignettes de l'explorateur. Reconstruites à la volée à la prochaine ouverture des dossiers."
+);
+rule!(
+    R_SETUP_LOGS,
+    "setup_logs",
+    Safe,
+    "Journaux d'installation Windows",
+    "Traces des mises à niveau (Panther, inf, DISM). Sans usage une fois l'installation réussie."
+);
+rule!(
+    R_ERROR_REPORT,
+    "error_report",
+    Safe,
+    "Rapports d'erreur Windows",
+    "File d'attente WER en attente d'envoi à Microsoft. Sans intérêt local."
+);
+rule!(
+    R_DOWNLOAD_CACHE,
+    "download_cache",
+    Safe,
+    "Téléchargement interrompu",
+    "Fichier partiel laissé par un téléchargement abandonné. Inutilisable en l'état."
+);
+rule!(
+    R_TEMP_FILE,
+    "temp_file",
+    Safe,
+    "Fichier temporaire",
+    "Fichier de travail (.tmp, .temp) laissé derrière par une application."
+);
 rule!(R_BACKUP_FILE, "backup_file", Safe, "Copie de sauvegarde automatique",
     "Doublon (.bak, .old) créé avant modification. À conserver seulement si l'original a été perdu.");
-rule!(R_OFFICE_LOCK, "office_lock", Safe, "Fichier de verrouillage Office",
-    "Fichier fantôme (~$…) laissé par un document Office fermé brutalement.");
+rule!(
+    R_OFFICE_LOCK,
+    "office_lock",
+    Safe,
+    "Fichier de verrouillage Office",
+    "Fichier fantôme (~$…) laissé par un document Office fermé brutalement."
+);
 
 // ─────────────────────────────── 🔵 Fichiers standards ───────────────────────────────
 
@@ -160,16 +210,36 @@ rule!(R_DOWNLOADS, "downloads", Neutral, "Téléchargements",
     "Le fourre-tout classique. Presque toujours récupérable en retéléchargeant, mais jetez-y un œil avant : on y oublie des choses importantes.");
 rule!(R_MEDIA, "media", Neutral, "Photo, vidéo ou audio",
     "Fichier multimédia. Poids lourd typique d'un disque personnel — à trier ou à déplacer sur un disque externe.");
-rule!(R_DOCUMENT, "document", Neutral, "Document",
-    "Document bureautique ou PDF.");
+rule!(
+    R_DOCUMENT,
+    "document",
+    Neutral,
+    "Document",
+    "Document bureautique ou PDF."
+);
 rule!(R_ARCHIVE, "archive", Neutral, "Archive ou image disque",
     "Archive (.zip, .7z) ou image (.iso). Souvent un doublon compressé de données déjà extraites ailleurs.");
-rule!(R_SOURCE_CODE, "source_code", Neutral, "Code source",
-    "Fichier de code. Léger, et normalement versionné dans un dépôt Git.");
-rule!(R_DEFAULT_DIR, "folder", Neutral, "Dossier",
-    "Dossier sans caractéristique particulière : c'est son contenu qui compte.");
-rule!(R_DEFAULT_FILE, "file", Neutral, "Fichier standard",
-    "Aucune règle ne s'applique — à vous de juger, ou demandez à l'assistant.");
+rule!(
+    R_SOURCE_CODE,
+    "source_code",
+    Neutral,
+    "Code source",
+    "Fichier de code. Léger, et normalement versionné dans un dépôt Git."
+);
+rule!(
+    R_DEFAULT_DIR,
+    "folder",
+    Neutral,
+    "Dossier",
+    "Dossier sans caractéristique particulière : c'est son contenu qui compte."
+);
+rule!(
+    R_DEFAULT_FILE,
+    "file",
+    Neutral,
+    "Fichier standard",
+    "Aucune règle ne s'applique — à vous de juger, ou demandez à l'assistant."
+);
 
 // ═══════════════════════════════ Correspondances ═══════════════════════════════
 
@@ -202,25 +272,50 @@ fn dir_by_name(name: &str) -> Option<&'static Rule> {
         // Temporaires
         "temp" | "tmp" | ".tmp" | "temporary" | "tempfiles" | "temp files" => &R_TEMP_DIR,
         // Caches génériques et navigateurs
-        "cache" | "caches" | "cache2" | ".cache" | "cachestorage" | "cache_data"
-        | "code cache" | "gpucache" | "js code cache" | "service worker"
-        | "inetcache" | "temporary internet files" | "webcache" | "cachedata" => &R_BROWSER_CACHE,
+        "cache"
+        | "caches"
+        | "cache2"
+        | ".cache"
+        | "cachestorage"
+        | "cache_data"
+        | "code cache"
+        | "gpucache"
+        | "js code cache"
+        | "service worker"
+        | "inetcache"
+        | "temporary internet files"
+        | "webcache"
+        | "cachedata" => &R_BROWSER_CACHE,
         // GPU / shaders
-        "shadercache" | "dxcache" | "d3dscache" | "glcache" | "dawncache"
-        | "gpucache_2" | "shader_cache" | "nv_cache" | "amd_shader_cache" => &R_SHADER_CACHE,
+        "shadercache" | "dxcache" | "d3dscache" | "glcache" | "dawncache" | "gpucache_2"
+        | "shader_cache" | "nv_cache" | "amd_shader_cache" => &R_SHADER_CACHE,
         // Gestionnaires de paquets
-        "_cacache" | "npm-cache" | "yarn-cache" | "pip" | "wheels" | "nuget"
-        | "packages_cache" | "http-cache" | ".m2" | ".ivy2" => &R_PKG_CACHE,
+        "_cacache" | "npm-cache" | "yarn-cache" | "pip" | "wheels" | "nuget" | "packages_cache"
+        | "http-cache" | ".m2" | ".ivy2" => &R_PKG_CACHE,
         // Sorties de build
-        "obj" | "dist" | "out" | ".next" | ".nuxt" | ".turbo" | ".parcel-cache"
-        | ".svelte-kit" | ".angular" | "__pycache__" | ".pytest_cache" | ".mypy_cache"
-        | ".ruff_cache" | ".tox" | "cmake-build-debug" | "cmake-build-release"
-        | "deriveddatacache" | "intermediate" => &R_BUILD_OUTPUT,
+        "obj"
+        | "dist"
+        | "out"
+        | ".next"
+        | ".nuxt"
+        | ".turbo"
+        | ".parcel-cache"
+        | ".svelte-kit"
+        | ".angular"
+        | "__pycache__"
+        | ".pytest_cache"
+        | ".mypy_cache"
+        | ".ruff_cache"
+        | ".tox"
+        | "cmake-build-debug"
+        | "cmake-build-release"
+        | "deriveddatacache"
+        | "intermediate" => &R_BUILD_OUTPUT,
         "node_modules" | "bower_components" | ".pnpm-store" => &R_NODE_MODULES,
         // Journaux et incidents
         "logs" | "log" | "logfiles" => &R_LOGS,
-        "crashdumps" | "crashpad" | "minidump" | "livekernelreports" | "crashes"
-        | "dumps" | "crashreports" => &R_CRASH_DUMP,
+        "crashdumps" | "crashpad" | "minidump" | "livekernelreports" | "crashes" | "dumps"
+        | "crashreports" => &R_CRASH_DUMP,
         "reportqueue" | "reportarchive" | "wer" | "watsonqueue" => &R_ERROR_REPORT,
         "prefetch" => &R_PREFETCH,
         "$recycle.bin" | "recycler" | "$recycler.bin" => &R_RECYCLE_BIN,
@@ -230,14 +325,23 @@ fn dir_by_name(name: &str) -> Option<&'static Rule> {
         // Programmes
         "windowsapps" => &R_WINDOWSAPPS,
         "package cache" => &R_PACKAGE_CACHE,
-        "steamapps" | "epic games" | "gog galaxy" | "origin games" | "riot games"
-        | "battle.net" | "ubisoft game launcher" => &R_GAME_LIBRARY,
+        "steamapps"
+        | "epic games"
+        | "gog galaxy"
+        | "origin games"
+        | "riot games"
+        | "battle.net"
+        | "ubisoft game launcher" => &R_GAME_LIBRARY,
         // Données personnelles
-        "documents" | "mes documents" | "pictures" | "images" | "mes images"
-        | "videos" | "mes vidéos" | "music" | "musique" | "ma musique" | "desktop"
-        | "bureau" | "favorites" | "favoris" | "saved games" | "contacts" => &R_USER_DATA,
+        "documents" | "mes documents" | "pictures" | "images" | "mes images" | "videos"
+        | "mes vidéos" | "music" | "musique" | "ma musique" | "desktop" | "bureau"
+        | "favorites" | "favoris" | "saved games" | "contacts" => &R_USER_DATA,
         "downloads" | "téléchargements" | "telechargements" => &R_DOWNLOADS,
-        "onedrive" | "dropbox" | "google drive" | "nextcloud" | "icloud drive"
+        "onedrive"
+        | "dropbox"
+        | "google drive"
+        | "nextcloud"
+        | "icloud drive"
         | "onedrive - personnel" => &R_SYNC_CLOUD,
         _ => return None,
     })
@@ -271,7 +375,10 @@ const DISPOSABLE_PATHS: &[(&str, &Rule)] = &[
     (r"\windows\prefetch", &R_PREFETCH),
     (r"\windows\logs", &R_LOGS),
     (r"\windows\panther", &R_SETUP_LOGS),
-    (r"\windows\softwaredistribution\download", &R_WIN_UPDATE_CACHE),
+    (
+        r"\windows\softwaredistribution\download",
+        &R_WIN_UPDATE_CACHE,
+    ),
     (r"\windows\servicing\logfiles", &R_LOGS),
     (r"\windows\minidump", &R_CRASH_DUMP),
     (r"\windows\livekernelreports", &R_CRASH_DUMP),
@@ -374,31 +481,29 @@ fn ext_rule(ext: &str) -> Option<&'static Rule> {
         "log" | "log1" | "log2" | "etl" | "blf" | "evtx" | "trace" => &R_LOGS,
         "bak" | "old" | "backup" | "orig" | "~" | "sav" => &R_BACKUP_FILE,
         "dmp" | "mdmp" | "hdmp" | "core" => &R_CRASH_DUMP,
-        "crdownload" | "part" | "partial" | "download" | "!ut" | "opdownload" => {
-            &R_DOWNLOAD_CACHE
-        }
+        "crdownload" | "part" | "partial" | "download" | "!ut" | "opdownload" => &R_DOWNLOAD_CACHE,
         "pf" => &R_PREFETCH,
         // 🔴 système
-        "dll" | "sys" | "drv" | "ocx" | "cpl" | "efi" | "mui" | "winmd" | "cat" | "msc"
-        | "acm" | "ax" | "tsp" | "so" | "dylib" | "inf" | "sdb" | "hiv" => &R_EXT_SYSTEM,
+        "dll" | "sys" | "drv" | "ocx" | "cpl" | "efi" | "mui" | "winmd" | "cat" | "msc" | "acm"
+        | "ax" | "tsp" | "so" | "dylib" | "inf" | "sdb" | "hiv" => &R_EXT_SYSTEM,
         // 🟠 exécutables et lourds
-        "exe" | "com" | "msi" | "msu" | "msp" | "appx" | "appxbundle" | "msix" | "bat"
-        | "cmd" | "ps1" | "vbs" | "scr" | "jar" | "apk" | "dmg" | "pkg" | "deb" | "rpm"
-        | "appimage" | "cab" | "esd" | "wim" => &R_EXT_EXECUTABLE,
+        "exe" | "com" | "msi" | "msu" | "msp" | "appx" | "appxbundle" | "msix" | "bat" | "cmd"
+        | "ps1" | "vbs" | "scr" | "jar" | "apk" | "dmg" | "pkg" | "deb" | "rpm" | "appimage"
+        | "cab" | "esd" | "wim" => &R_EXT_EXECUTABLE,
         "vhd" | "vhdx" | "vdi" | "vmdk" | "qcow2" | "ova" | "ovf" | "hds" => &R_VM_IMAGE,
         "pst" | "ost" | "nst" | "mbox" | "edb" => &R_MAIL_STORE,
         // 🔵 contenu
-        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "heic" | "heif" | "tif"
-        | "tiff" | "raw" | "cr2" | "nef" | "arw" | "dng" | "svg" | "psd" | "ai"
-        | "mp4" | "mkv" | "mov" | "avi" | "wmv" | "flv" | "webm" | "m4v" | "mpg"
-        | "mp3" | "flac" | "wav" | "aac" | "ogg" | "m4a" | "wma" | "opus" => &R_MEDIA,
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods"
-        | "odp" | "txt" | "md" | "rtf" | "epub" | "csv" | "tex" => &R_DOCUMENT,
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" | "iso" | "img"
-        | "bin" | "nrg" | "mdf" => &R_ARCHIVE,
-        "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "java" | "kt" | "go" | "rb" | "php"
-        | "c" | "h" | "cpp" | "hpp" | "cs" | "swift" | "sql" | "html" | "css" | "scss"
-        | "json" | "yaml" | "yml" | "toml" | "xml" | "sh" => &R_SOURCE_CODE,
+        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "heic" | "heif" | "tif" | "tiff"
+        | "raw" | "cr2" | "nef" | "arw" | "dng" | "svg" | "psd" | "ai" | "mp4" | "mkv" | "mov"
+        | "avi" | "wmv" | "flv" | "webm" | "m4v" | "mpg" | "mp3" | "flac" | "wav" | "aac"
+        | "ogg" | "m4a" | "wma" | "opus" => &R_MEDIA,
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
+        | "txt" | "md" | "rtf" | "epub" | "csv" | "tex" => &R_DOCUMENT,
+        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" | "iso" | "img" | "bin"
+        | "nrg" | "mdf" => &R_ARCHIVE,
+        "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "java" | "kt" | "go" | "rb" | "php" | "c"
+        | "h" | "cpp" | "hpp" | "cs" | "swift" | "sql" | "html" | "css" | "scss" | "json"
+        | "yaml" | "yml" | "toml" | "xml" | "sh" => &R_SOURCE_CODE,
         _ => return None,
     })
 }
@@ -510,7 +615,11 @@ mod tests {
 
     fn dir(path: &str, parent: &'static Rule) -> &'static Rule {
         let norm = normalize(path);
-        let name = norm.rsplit('\\').find(|s| !s.is_empty()).unwrap_or("").to_string();
+        let name = norm
+            .rsplit('\\')
+            .find(|s| !s.is_empty())
+            .unwrap_or("")
+            .to_string();
         classify_dir(&norm, &name, parent)
     }
 
@@ -519,9 +628,18 @@ mod tests {
         assert_eq!(dir(r"C:\Windows", &R_DEFAULT_DIR).key, "win_root");
         assert_eq!(dir(r"C:\Windows\System32", &R_WIN_ROOT).key, "win_system32");
         assert_eq!(dir(r"C:\Windows\WinSxS", &R_WIN_ROOT).key, "win_sxs");
-        assert_eq!(dir(r"C:\Windows\Installer", &R_WIN_ROOT).key, "win_installer");
-        assert_eq!(classify_file("kernel32.dll", &R_WIN_SYSTEM32).category, Danger);
-        assert_eq!(classify_file("pagefile.sys", &R_DEFAULT_DIR).key, "swapfile");
+        assert_eq!(
+            dir(r"C:\Windows\Installer", &R_WIN_ROOT).key,
+            "win_installer"
+        );
+        assert_eq!(
+            classify_file("kernel32.dll", &R_WIN_SYSTEM32).category,
+            Danger
+        );
+        assert_eq!(
+            classify_file("pagefile.sys", &R_DEFAULT_DIR).key,
+            "swapfile"
+        );
     }
 
     #[test]
@@ -543,29 +661,62 @@ mod tests {
 
     #[test]
     fn programmes_en_orange() {
-        assert_eq!(dir(r"C:\Program Files", &R_DEFAULT_DIR).key, "program_files");
-        assert_eq!(dir(r"C:\Program Files\Vendor", &R_DEFAULT_DIR).category, Caution);
-        assert_eq!(classify_file("setup.exe", &R_DEFAULT_DIR).key, "ext_executable");
-        assert_eq!(dir(r"C:\ProgramData\Package Cache", &R_DEFAULT_DIR).key, "package_cache");
+        assert_eq!(
+            dir(r"C:\Program Files", &R_DEFAULT_DIR).key,
+            "program_files"
+        );
+        assert_eq!(
+            dir(r"C:\Program Files\Vendor", &R_DEFAULT_DIR).category,
+            Caution
+        );
+        assert_eq!(
+            classify_file("setup.exe", &R_DEFAULT_DIR).key,
+            "ext_executable"
+        );
+        assert_eq!(
+            dir(r"C:\ProgramData\Package Cache", &R_DEFAULT_DIR).key,
+            "package_cache"
+        );
     }
 
     #[test]
     fn caches_de_dev_en_vert() {
-        assert_eq!(dir(r"D:\proj\api\node_modules", &R_DEFAULT_DIR).key, "node_modules");
-        assert_eq!(dir(r"D:\proj\app\target\debug", &R_DEFAULT_DIR).key, "build_output");
-        assert_eq!(dir(r"C:\Users\a\.npm\_cacache", &R_DEFAULT_DIR).key, "pkg_cache");
         assert_eq!(
-            dir(r"C:\Users\a\AppData\Local\Google\Chrome\User Data\Default\Cache", &R_DEFAULT_DIR)
-                .category,
+            dir(r"D:\proj\api\node_modules", &R_DEFAULT_DIR).key,
+            "node_modules"
+        );
+        assert_eq!(
+            dir(r"D:\proj\app\target\debug", &R_DEFAULT_DIR).key,
+            "build_output"
+        );
+        assert_eq!(
+            dir(r"C:\Users\a\.npm\_cacache", &R_DEFAULT_DIR).key,
+            "pkg_cache"
+        );
+        assert_eq!(
+            dir(
+                r"C:\Users\a\AppData\Local\Google\Chrome\User Data\Default\Cache",
+                &R_DEFAULT_DIR
+            )
+            .category,
             Safe
         );
     }
 
     #[test]
     fn donnees_personnelles_signalees() {
-        assert_eq!(dir(r"C:\Users\a\Documents", &R_DEFAULT_DIR).key, "user_data");
-        assert_eq!(dir(r"C:\Users\a\Downloads", &R_DEFAULT_DIR).key, "downloads");
-        assert_eq!(dir(r"C:\Users\a\OneDrive", &R_DEFAULT_DIR).key, "sync_cloud");
+        assert_eq!(
+            dir(r"C:\Users\a\Documents", &R_DEFAULT_DIR).key,
+            "user_data"
+        );
+        assert_eq!(
+            dir(r"C:\Users\a\Downloads", &R_DEFAULT_DIR).key,
+            "downloads"
+        );
+        assert_eq!(
+            dir(r"C:\Users\a\OneDrive", &R_DEFAULT_DIR).key,
+            "sync_cloud"
+        );
         assert_eq!(classify_file("photo.jpg", &R_USER_DATA).key, "media");
         assert_eq!(classify_file("rapport.pdf", &R_DEFAULT_DIR).key, "document");
     }
@@ -575,7 +726,10 @@ mod tests {
         let roaming = dir(r"C:\Users\a\AppData\Roaming\Vendor", &R_DEFAULT_DIR);
         assert_eq!(roaming.category, Caution);
         // Mais un cache à l'intérieur reste vert.
-        assert_eq!(dir(r"C:\Users\a\AppData\Roaming\Vendor\Cache", roaming).category, Safe);
+        assert_eq!(
+            dir(r"C:\Users\a\AppData\Roaming\Vendor\Cache", roaming).category,
+            Safe
+        );
     }
 
     #[test]
@@ -583,19 +737,57 @@ mod tests {
         // Garde-fou : deux règles ne doivent pas partager la même clé, sinon
         // l'UI et l'IA ne peuvent plus les distinguer.
         let keys = [
-            R_WIN_ROOT.key, R_WIN_SYSTEM32.key, R_WIN_SXS.key, R_WIN_BOOT.key,
-            R_WIN_DRIVERS.key, R_WIN_REGISTRY.key, R_WIN_SERVICING.key, R_WIN_FONTS.key,
-            R_WIN_INSTALLER.key, R_WIN_RECOVERY.key, R_WIN_EFI.key, R_SWAPFILE.key,
-            R_EXT_SYSTEM.key, R_SECURITY.key, R_PROGRAM_FILES.key, R_PROGRAMDATA.key,
-            R_WINDOWSAPPS.key, R_APPDATA_ROAMING.key, R_PACKAGE_CACHE.key,
-            R_GAME_LIBRARY.key, R_VM_IMAGE.key, R_MAIL_STORE.key, R_EXT_EXECUTABLE.key,
-            R_SYNC_CLOUD.key, R_TEMP_DIR.key, R_BROWSER_CACHE.key, R_SHADER_CACHE.key,
-            R_PKG_CACHE.key, R_BUILD_OUTPUT.key, R_NODE_MODULES.key, R_LOGS.key,
-            R_CRASH_DUMP.key, R_WIN_UPDATE_CACHE.key, R_PREFETCH.key, R_RECYCLE_BIN.key,
-            R_WINDOWS_OLD.key, R_THUMBNAILS.key, R_SETUP_LOGS.key, R_ERROR_REPORT.key,
-            R_DOWNLOAD_CACHE.key, R_TEMP_FILE.key, R_BACKUP_FILE.key, R_OFFICE_LOCK.key,
-            R_USER_DATA.key, R_DOWNLOADS.key, R_MEDIA.key, R_DOCUMENT.key, R_ARCHIVE.key,
-            R_SOURCE_CODE.key, R_DEFAULT_DIR.key, R_DEFAULT_FILE.key,
+            R_WIN_ROOT.key,
+            R_WIN_SYSTEM32.key,
+            R_WIN_SXS.key,
+            R_WIN_BOOT.key,
+            R_WIN_DRIVERS.key,
+            R_WIN_REGISTRY.key,
+            R_WIN_SERVICING.key,
+            R_WIN_FONTS.key,
+            R_WIN_INSTALLER.key,
+            R_WIN_RECOVERY.key,
+            R_WIN_EFI.key,
+            R_SWAPFILE.key,
+            R_EXT_SYSTEM.key,
+            R_SECURITY.key,
+            R_PROGRAM_FILES.key,
+            R_PROGRAMDATA.key,
+            R_WINDOWSAPPS.key,
+            R_APPDATA_ROAMING.key,
+            R_PACKAGE_CACHE.key,
+            R_GAME_LIBRARY.key,
+            R_VM_IMAGE.key,
+            R_MAIL_STORE.key,
+            R_EXT_EXECUTABLE.key,
+            R_SYNC_CLOUD.key,
+            R_TEMP_DIR.key,
+            R_BROWSER_CACHE.key,
+            R_SHADER_CACHE.key,
+            R_PKG_CACHE.key,
+            R_BUILD_OUTPUT.key,
+            R_NODE_MODULES.key,
+            R_LOGS.key,
+            R_CRASH_DUMP.key,
+            R_WIN_UPDATE_CACHE.key,
+            R_PREFETCH.key,
+            R_RECYCLE_BIN.key,
+            R_WINDOWS_OLD.key,
+            R_THUMBNAILS.key,
+            R_SETUP_LOGS.key,
+            R_ERROR_REPORT.key,
+            R_DOWNLOAD_CACHE.key,
+            R_TEMP_FILE.key,
+            R_BACKUP_FILE.key,
+            R_OFFICE_LOCK.key,
+            R_USER_DATA.key,
+            R_DOWNLOADS.key,
+            R_MEDIA.key,
+            R_DOCUMENT.key,
+            R_ARCHIVE.key,
+            R_SOURCE_CODE.key,
+            R_DEFAULT_DIR.key,
+            R_DEFAULT_FILE.key,
             R_ACCESS_DENIED.key,
         ];
         let mut sorted = keys.to_vec();
