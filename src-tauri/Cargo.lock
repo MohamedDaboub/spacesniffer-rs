@@ -3209,7 +3209,7 @@ dependencies = [
 
 [[package]]
 name = "spacesniffer-rs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jwalk",
  "reqwest 0.12.28",
