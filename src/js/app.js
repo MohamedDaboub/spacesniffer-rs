@@ -424,6 +424,9 @@ async function startScan(path) {
   el.scanning.hidden = false;
   el.cancel.hidden = false;
   el.scan.disabled = true;
+  el.search.disabled = true;
+  el.rescan.disabled = true;
+  clearSearch();
   el.scFiles.textContent = el.scDirs.textContent = "0";
   el.scBytes.textContent = fmt.bytes(0);
   el.scCurrent.textContent = target;
@@ -993,30 +996,34 @@ async function elevate() {
 }
 
 let searchTimer = null;
+let searchSeq = 0;
 function onSearch() {
   clearTimeout(searchTimer);
+  searchSeq += 1;
   const q = el.search.value.trim();
   el.searchClear.hidden = !el.search.value.length;
+  if (!q) {
+    state.searching = false;
+    if (state.view) refreshList();
+    return;
+  }
+  const seq = searchSeq;
   searchTimer = setTimeout(async () => {
-    if (!q) {
-      state.searching = false;
-      refreshList();
-      return;
-    }
     state.searching = true;
     const hits = await state.backend.find(q, 40);
+    if (seq !== searchSeq) return;
     el.listTitle.textContent = t("list.results", { n: fmt.count(hits.length) });
     paintList(hits, t("list.noMatch"));
   }, 220);
 }
 
 function clearSearch() {
+  clearTimeout(searchTimer);
+  searchSeq += 1;
   el.search.value = "";
   el.searchClear.hidden = true;
-  if (state.searching) {
-    state.searching = false;
-    refreshList();
-  }
+  state.searching = false;
+  if (state.view) refreshList();
 }
 
 /* ═══════════════════════════════ Tooltip & menu ═══════════════════════════════ */

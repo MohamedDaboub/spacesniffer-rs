@@ -1225,6 +1225,18 @@ select {
   background: rgba(255, 255, 255, 0.16);
   color: var(--text);
 }
+[dir="rtl"] .search-field .search-ic {
+  left: auto;
+  right: 9px;
+}
+[dir="rtl"] .search-clear {
+  right: auto;
+  left: 6px;
+}
+[dir="rtl"] .search-field input {
+  padding-left: 28px;
+  padding-right: 30px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
