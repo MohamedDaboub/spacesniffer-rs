@@ -25,7 +25,7 @@ const COLORS = {
 };
 
 const HEADER = 18; // hauteur du bandeau titre d'un dossier
-const MIN_SIDE = 3; // en dessous, la cellule n'est pas dessinée
+const MIN_SIDE = 2; // en dessous, la cellule n'est pas dessinée
 const MAX_CELLS = 4000; // garde-fou : au-delà le SVG devient lent
 const DUR = 560; // durée du zoom (ms)
 const CHAR_W = 6.05; // largeur moyenne d'un caractère à 11px

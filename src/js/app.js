@@ -111,6 +111,7 @@ const state = {
   summary: null,
   view: null, // vue actuellement affichée (racine du zoom)
   trail: [],
+  forwardStack: [],
   selected: null,
   details: null, // dernière fiche reçue, rejouée au changement de langue
   scanning: false,
@@ -482,8 +483,9 @@ async function startScan(path) {
 
 const fetchDepth = () => Math.min(8, Number(el.depth.value) + 2);
 
-async function zoomInto(id, rect) {
+async function zoomInto(id, rect, fromForward = false) {
   if (id < 0 || id === state.view.id) return;
+  if (!fromForward) state.forwardStack = [];
   el.tooltip.hidden = true;
   const res = await state.backend.getNode(id, fetchDepth());
   state.view = res.node;
@@ -548,7 +550,14 @@ async function zoomOutTo(id) {
 
 function goUp() {
   if (state.trail.length < 2) return;
+  state.forwardStack.push(state.view.id);
   zoomOutTo(state.trail[state.trail.length - 2].id);
+}
+
+function goForward() {
+  if (!state.forwardStack.length) return;
+  const nextId = state.forwardStack.pop();
+  zoomInto(nextId, null, true);
 }
 
 function renderCrumbs() {
@@ -1414,12 +1423,37 @@ function bindEvents() {
 
   window.addEventListener("click", closeContextMenu);
   window.addEventListener("blur", closeContextMenu);
+
+  // Boutons latéraux de la souris : Précédent (3) → remonter au dossier parent,
+  // Suivant (4) → avancer dans le sous-dossier quitté.
+  window.addEventListener("mousedown", (e) => {
+    if (e.button === 3 || e.button === 4) e.preventDefault();
+  });
+  window.addEventListener("auxclick", (e) => {
+    if (e.button === 3 || e.button === 4) e.preventDefault();
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 3) {
+      e.preventDefault();
+      if (sec.isOpen()) sec.close();
+      else if (!el.settings.hidden) el.settings.hidden = true;
+      else goUp();
+    } else if (e.button === 4) {
+      e.preventDefault();
+      if (!sec.isOpen() && el.settings.hidden) goForward();
+    }
+  });
+
+  // Synchronisation automatique (focus + passage au premier plan + veille légère
+  // toutes les 2,5 s) pour détecter toute suppression externe sans cliquer sur Actualiser.
   let lastSyncAt = 0;
-  window.addEventListener("focus", async () => {
-    if (!state.summary || !state.view || state.scanning || !state.backend.syncView) return;
+  let syncing = false;
+  const syncCurrentView = async (force = false) => {
+    if (syncing || !state.summary || !state.view || state.scanning || !state.backend.syncView) return;
     const now = Date.now();
-    if (now - lastSyncAt < 1500) return;
+    if (!force && now - lastSyncAt < 1200) return;
     lastSyncAt = now;
+    syncing = true;
     try {
       const res = await state.backend.syncView(state.view.id, fetchDepth());
       if (!res || !res.changed) return;
@@ -1439,9 +1473,18 @@ function bindEvents() {
         toast(t("toast.synced", { n: fmt.count(res.removed), size: fmt.bytes(res.freed) }));
       }
     } catch {
-      /* ignore sync errors on focus */
+      /* ignore sync errors */
+    } finally {
+      syncing = false;
     }
+  };
+  window.addEventListener("focus", () => syncCurrentView(true));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) syncCurrentView(true);
   });
+  setInterval(() => {
+    if (!document.hidden) syncCurrentView(false);
+  }, 2500);
   window.addEventListener("contextmenu", (e) => {
     // Pas de menu natif : l'application fournit le sien sur les cellules.
     if (!e.target.closest("input, .d-path, .details, .ai-result")) e.preventDefault();

@@ -215,10 +215,14 @@ fn cancel_scan(state: State<'_, AppState>) {
 fn get_node(state: State<'_, AppState>, id: i64, depth: Option<u32>) -> Cmd<NodeResponse> {
     with_tree(&state, |tree| {
         let id = node_id(tree, id)?;
-        let opts = ViewOpts {
+        let mut opts = ViewOpts {
             max_depth: depth.unwrap_or(5).clamp(1, 8),
             ..ViewOpts::default()
         };
+        if id > 0 {
+            opts.max_children = 350;
+            opts.min_ratio = 0.0004;
+        }
         Ok(NodeResponse {
             node: scanner::build_view(tree, id, opts),
             trail: scanner::trail_of(tree, id),

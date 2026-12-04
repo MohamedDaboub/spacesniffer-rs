@@ -324,7 +324,7 @@ function view(id) {
   };
 }
 
-function buildView(id, depthLeft, opts = OPTS) {
+function buildView(id, depthLeft, opts = OPTS, topLevel = true) {
   const v = view(id);
   const n = NODES[id];
   if (!n.children.length) return v;
@@ -333,7 +333,8 @@ function buildView(id, depthLeft, opts = OPTS) {
     return v;
   }
   const kids = [...n.children].sort((a, b) => NODES[b].size - NODES[a].size);
-  const threshold = n.size * opts.minRatio;
+  const maxChildren = topLevel ? Math.max(opts.maxChildren, 350) : opts.maxChildren;
+  const threshold = n.size * (topLevel ? opts.minRatio * 0.5 : opts.minRatio);
   let restSize = 0,
     restFiles = 0,
     restCount = 0;
@@ -341,12 +342,12 @@ function buildView(id, depthLeft, opts = OPTS) {
     const k = NODES[kid];
     // Un dossier inaccessible pèse 0 : il serait toujours regroupé, alors que
     // c'est justement l'information à montrer.
-    if (!k.denied && i >= opts.minChildren && (i >= opts.maxChildren || k.size < threshold)) {
+    if (!k.denied && i >= opts.minChildren && (i >= maxChildren || k.size < threshold)) {
       restSize += k.size;
       restFiles += k.isDir ? k.files : 1;
       restCount++;
     } else {
-      v.children.push(buildView(kid, depthLeft - 1, opts));
+      v.children.push(buildView(kid, depthLeft - 1, opts, false));
     }
   });
   if (restCount && restSize > 0) {

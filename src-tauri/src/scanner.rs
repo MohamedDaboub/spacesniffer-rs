@@ -489,10 +489,11 @@ pub fn build_view(tree: &Tree, id: u32, opts: ViewOpts) -> NodeView {
                 .cmp(&tree.nodes[*a as usize].size)
         });
 
+        let depth = opts.max_depth - depth_left;
+        let max_children = opts.max_children;
         let threshold = (node.size as f64 * opts.min_ratio) as u64;
         // Le plancher fond avec la profondeur : garder 12 enfants à tous les
         // niveaux revient à en promettre 12⁵, soit un quart de million de nœuds.
-        let depth = opts.max_depth - depth_left;
         let floor = (opts.min_children >> depth.min(5)).max(2);
 
         let mut rest_size = 0u64;
@@ -503,8 +504,7 @@ pub fn build_view(tree: &Tree, id: u32, opts: ViewOpts) -> NodeView {
             let k = &tree.nodes[kid as usize];
             // Un dossier illisible pèse 0 octet : il serait donc toujours regroupé,
             // alors que c'est précisément l'information à montrer. On le garde.
-            let too_small =
-                i >= floor && !k.denied && (i >= opts.max_children || k.size < threshold);
+            let too_small = i >= floor && !k.denied && (i >= max_children || k.size < threshold);
             // `budget <= 1` et non `== 0` : une place est toujours réservée au
             // regroupement, sinon la somme des enfants ne couvrirait plus la
             // surface du dossier.
